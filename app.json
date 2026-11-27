@@ -8,13 +8,15 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "package": "com.beatrackfaminc.simdeck",
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "versionCode": 1
     },
     "experiments": {
       "typedRoutes": true
     },
     "icon": "./assets/images/icon.png",
     "ios": {
+      "buildNumber": "1",
       "bundleIdentifier": "com.beatrackfaminc.simdeck",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
