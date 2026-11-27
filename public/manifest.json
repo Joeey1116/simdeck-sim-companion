@@ -1,0 +1,32 @@
+{
+  "background_color": "#0A0E14",
+  "description": "SimDeck \u2014 a flight-sim cockpit companion: SimBrief briefings, live aviation weather, free FAA charts, flight tracking, checklists, performance reference speeds, a sim flight log and a scratchpad.",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "/icons/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "/icons/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "/icons/icon-maskable-512.png",
+      "type": "image/png"
+    }
+  ],
+  "lang": "en",
+  "name": "SimDeck: Sim Companion",
+  "orientation": "portrait",
+  "scope": "/",
+  "short_name": "SimDeck",
+  "start_url": "/",
+  "theme_color": "#0A0E14"
+}

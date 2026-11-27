@@ -1,0 +1,62 @@
+{
+  "expo": {
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0A0E14",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "package": "com.beatrackfaminc.simdeck",
+      "predictiveBackGestureEnabled": false
+    },
+    "experiments": {
+      "typedRoutes": true
+    },
+    "icon": "./assets/images/icon.png",
+    "ios": {
+      "bundleIdentifier": "com.beatrackfaminc.simdeck",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "supportsTablet": true
+    },
+    "name": "SimDeck: Sim Companion",
+    "newArchEnabled": true,
+    "orientation": "portrait",
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0A0E14",
+          "dark": {
+            "backgroundColor": "#0A0E14"
+          },
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain"
+        }
+      ]
+    ],
+    "scheme": "cockpitcompanion",
+    "slug": "cockpit-companion",
+    "userInterfaceStyle": "dark",
+    "version": "1.0.0",
+    "web": {
+      "backgroundColor": "#0A0E14",
+      "bundler": "metro",
+      "description": "SimDeck \u2014 a flight-sim cockpit companion: SimBrief briefings, live aviation weather, free FAA charts, flight tracking, checklists, performance reference speeds, a sim flight log and a scratchpad.",
+      "display": "standalone",
+      "favicon": "./assets/images/favicon.png",
+      "lang": "en",
+      "name": "SimDeck: Sim Companion",
+      "orientation": "portrait",
+      "output": "static",
+      "scope": "/",
+      "shortName": "SimDeck",
+      "startUrl": "/",
+      "themeColor": "#0A0E14"
+    }
+  }
+}
