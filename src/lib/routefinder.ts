@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import type { FinderFlight, FlightRoute } from './types';
+import type { AirportInfo, FinderFlight, FlightRoute } from './types';
 
 /**
  * Route Finder data — real flights airborne right now, with the routes
@@ -294,4 +294,139 @@ export function simbriefDispatchUrl(flight: FinderFlight, route: FlightRoute): s
     params.set('fltnum', split.fltnum);
   }
   return `https://dispatch.simbrief.com/options/custom?${params.toString()}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Departing soon — ground board (fallback data path)                  */
+/*                                                                     */
+/* There is no free, no-key feed of true scheduled departures that    */
+/* an app can call at runtime (the FlightAware data in the agent      */
+/* environment is a managed CLI service with no endpoint a deployed   */
+/* app or Worker can reach, and every public schedule API needs a     */
+/* paid key). So this board shows something real instead: aircraft    */
+/* physically ON THE GROUND at the chosen airport right now that      */
+/* carry airline callsigns, enriched with their adsbdb routes. They   */
+/* are likely to depart soon — but NO departure time is published     */
+/* for them here, and the UI says exactly that. Nothing is invented.  */
+/* ------------------------------------------------------------------ */
+
+const WX_BASE =
+  Platform.OS === 'web' ? '/api/wx' : 'https://aviationweather.gov/api/data';
+
+/** Major airports with known coordinates — instant, no lookup. Any
+ *  other ICAO resolves through the NOAA station info service (the
+ *  same source the Weather tab uses, via the same /api/wx proxy). */
+export const AIRPORT_COORDS: Record<string, { lat: number; lon: number; name: string }> = {
+  KJFK: { lat: 40.6413, lon: -73.7781, name: 'New York JFK' },
+  KLAX: { lat: 33.9416, lon: -118.4085, name: 'Los Angeles Intl' },
+  KATL: { lat: 33.6407, lon: -84.4277, name: 'Atlanta Hartsfield-Jackson' },
+  KORD: { lat: 41.9742, lon: -87.9073, name: "Chicago O'Hare" },
+  KDFW: { lat: 32.8998, lon: -97.0403, name: 'Dallas/Fort Worth' },
+  KDEN: { lat: 39.8561, lon: -104.6737, name: 'Denver Intl' },
+  KSFO: { lat: 37.6213, lon: -122.379, name: 'San Francisco Intl' },
+  KSEA: { lat: 47.4502, lon: -122.3088, name: 'Seattle-Tacoma' },
+  KLAS: { lat: 36.084, lon: -115.1537, name: 'Las Vegas Harry Reid' },
+  KMIA: { lat: 25.7959, lon: -80.287, name: 'Miami Intl' },
+  KBOS: { lat: 42.3656, lon: -71.0096, name: 'Boston Logan' },
+  KEWR: { lat: 40.6895, lon: -74.1745, name: 'Newark Liberty' },
+  KLGA: { lat: 40.7769, lon: -73.874, name: 'New York LaGuardia' },
+  KDCA: { lat: 38.8512, lon: -77.0402, name: 'Washington National' },
+  KIAH: { lat: 29.9902, lon: -95.3368, name: 'Houston Intercontinental' },
+  KPHX: { lat: 33.4373, lon: -112.0078, name: 'Phoenix Sky Harbor' },
+  KSAN: { lat: 32.7338, lon: -117.1933, name: 'San Diego Intl' },
+  KPDX: { lat: 45.5898, lon: -122.5951, name: 'Portland Intl (OR)' },
+  KSLC: { lat: 40.7899, lon: -111.9791, name: 'Salt Lake City Intl' },
+  KAUS: { lat: 30.1975, lon: -97.6664, name: 'Austin-Bergstrom' },
+  KBNA: { lat: 36.1263, lon: -86.6774, name: 'Nashville Intl' },
+  KMSP: { lat: 44.8848, lon: -93.2223, name: 'Minneapolis-St Paul' },
+  KDTW: { lat: 42.2162, lon: -83.3554, name: 'Detroit Metro' },
+  KBWI: { lat: 39.1774, lon: -76.6684, name: 'Baltimore/Washington' },
+  KCLT: { lat: 35.2144, lon: -80.9473, name: 'Charlotte Douglas' },
+  CYYZ: { lat: 43.6777, lon: -79.6248, name: 'Toronto Pearson' },
+  CYVR: { lat: 49.1967, lon: -123.1815, name: 'Vancouver Intl' },
+  EGLL: { lat: 51.47, lon: -0.4543, name: 'London Heathrow' },
+  EHAM: { lat: 52.3105, lon: 4.7683, name: 'Amsterdam Schiphol' },
+  EDDF: { lat: 50.0379, lon: 8.5622, name: 'Frankfurt Main' },
+  LEMD: { lat: 40.4983, lon: -3.5676, name: 'Madrid Barajas' },
+  LIRF: { lat: 41.8003, lon: 12.25, name: 'Rome Fiumicino' },
+  OMDB: { lat: 25.2532, lon: 55.3657, name: 'Dubai Intl' },
+  VHHH: { lat: 22.308, lon: 113.9185, name: 'Hong Kong Intl' },
+  RJTT: { lat: 35.5494, lon: 139.7798, name: 'Tokyo Haneda' },
+  YSSY: { lat: -33.9399, lon: 151.1753, name: 'Sydney Kingsford Smith' },
+  SBGR: { lat: -23.4356, lon: -46.4731, name: 'São Paulo Guarulhos' },
+};
+
+/** Popular airports offered as one-tap chips on the ground board. */
+export const POPULAR_AIRPORTS = ['KJFK', 'KLAX', 'KATL', 'KORD', 'EGLL', 'OMDB'];
+
+const airportCache = new Map<string, AirportInfo | null>();
+
+export async function fetchAirportInfo(icaoInput: string): Promise<AirportInfo | null> {
+  const icao = icaoInput.trim().toUpperCase();
+  if (!/^[A-Z0-9]{3,4}$/.test(icao)) return null;
+  const cached = airportCache.get(icao);
+  if (cached !== undefined) return cached;
+  const known = AIRPORT_COORDS[icao];
+  if (known) {
+    const info = { icao, name: known.name, lat: known.lat, lon: known.lon };
+    airportCache.set(icao, info);
+    return info;
+  }
+  let info: AirportInfo | null = null;
+  try {
+    const res = await fetch(`${WX_BASE}/stationinfo?ids=${encodeURIComponent(icao)}&format=json`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (res.ok) {
+      const list = arr(await res.json()).map(dict);
+      const st = list.find((s) => (str(s['icaoId']) ?? str(s['id'])) === icao) ?? list[0];
+      const lat = st ? num(st['lat']) : undefined;
+      const lon = st ? num(st['lon']) : undefined;
+      if (st && lat != null && lon != null) {
+        info = { icao, name: str(st['site']), lat, lon };
+      }
+    }
+  } catch {
+    info = null;
+  }
+  airportCache.set(icao, info);
+  return info;
+}
+
+/**
+ * Aircraft on the ground at an airport right now: a point query
+ * around the field, keeping only ADS-B contacts reporting "ground"
+ * within 8 nm of the airport reference point (tight enough that a
+ * neighbouring airport's ramps don't leak in — JFK and LaGuardia are
+ * ~9 nm apart), with an airline-style callsign and a known type.
+ */
+export async function fetchGroundFlights(info: AirportInfo): Promise<FinderFlight[]> {
+  const data = await fetchJson(
+    `${ADSB_BASE}/point/${info.lat}/${info.lon}/25`,
+    'The ADS-B service',
+  );
+  const out = new Map<string, FinderFlight>();
+  for (const raw of arr(data['ac'])) {
+    const a = dict(raw);
+    const callsign = (str(a['flight']) ?? '').toUpperCase();
+    const lat = num(a['lat']);
+    const lon = num(a['lon']);
+    const type = str(a['t']);
+    if (!AIRLINE_CS.test(callsign)) continue;
+    if (a['alt_baro'] !== 'ground' || lat == null || lon == null || !type) continue;
+    if (haversineNm(info.lat, info.lon, lat, lon) > 8) continue;
+    const hex = str(a['hex']) ?? callsign;
+    if (out.has(hex)) continue;
+    out.set(hex, {
+      callsign,
+      airlineCode: callsign.slice(0, 3),
+      registration: str(a['r']),
+      aircraftType: type.toUpperCase(),
+      latitude: lat,
+      longitude: lon,
+      altitudeFt: 0,
+      groundSpeedKt: num(a['gs']),
+    });
+  }
+  return [...out.values()].sort((x, y) => x.callsign.localeCompare(y.callsign));
 }

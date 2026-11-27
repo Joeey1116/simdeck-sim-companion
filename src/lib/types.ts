@@ -213,6 +213,14 @@ export interface RouteCardData {
   estBlockMin?: number;
 }
 
+/** An airport resolved for the Departing-soon board. */
+export interface AirportInfo {
+  icao: string;
+  name?: string;
+  lat: number;
+  lon: number;
+}
+
 /** A pilot flying on the VATSIM network (v3 data feed). */
 export interface VatsimFlight {
   callsign: string;
