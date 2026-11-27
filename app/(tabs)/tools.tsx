@@ -6,7 +6,7 @@ import { Screen, ScreenTitle } from '../../src/components/ui';
 import { colors, fontSize, radius, spacing } from '../../src/theme';
 
 /**
- * Tools hub — home for the six utility screens that used to crowd the
+ * Tools hub — home for the seven utility screens that used to crowd the
  * tab bar (Joey: "too many tabs on the bottom"). The tab bar is capped
  * at five (Home, Brief, Track, Tools, Settings); everything else lives
  * here as big tappable cards and keeps its own route.
@@ -18,6 +18,7 @@ const TOOLS: {
   icon: keyof typeof Ionicons.glyphMap;
 }[] = [
   { title: 'Weather', sub: 'Live METAR & TAF from NOAA', href: '/weather', icon: 'cloud-outline' },
+  { title: 'Route Finder', sub: 'Real flights airborne now — re-fly one in the sim', href: '/routefinder', icon: 'airplane-outline' },
   { title: 'Charts', sub: 'Free FAA charts — official PDFs', href: '/charts', icon: 'map-outline' },
   { title: 'Checklists', sub: 'Normal checklists for 16 aircraft', href: '/checklists', icon: 'list-outline' },
   { title: 'Performance', sub: 'Takeoff & landing V-speeds', href: '/performance', icon: 'speedometer-outline' },

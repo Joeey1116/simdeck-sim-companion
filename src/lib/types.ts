@@ -176,6 +176,43 @@ export interface TrackedFlight {
   fetchedAt: number; // ms epoch of the fetch that produced this
 }
 
+/** One airborne aircraft from the Route Finder's live pool (adsb.lol). */
+export interface FinderFlight {
+  callsign: string; // ICAO-style, e.g. DAL415
+  airlineCode: string; // leading 3 letters of the callsign, e.g. DAL
+  registration?: string;
+  aircraftType: string; // ICAO type designator, e.g. A21N
+  latitude: number;
+  longitude: number;
+  altitudeFt: number;
+  groundSpeedKt?: number;
+}
+
+/** A scheduled route for a callsign, resolved via adsbdb. */
+export interface FlightRoute {
+  callsignIcao: string;
+  airlineName?: string;
+  airlineIcao?: string;
+  origin: string; // ICAO
+  originCity?: string;
+  originName?: string;
+  originLat?: number;
+  originLon?: number;
+  destination: string; // ICAO
+  destinationCity?: string;
+  destinationName?: string;
+  destinationLat?: number;
+  destinationLon?: number;
+}
+
+/** A displayable Route Finder card: live flight + its resolved route. */
+export interface RouteCardData {
+  flight: FinderFlight;
+  route: FlightRoute;
+  distanceNm?: number;
+  estBlockMin?: number;
+}
+
 /** A pilot flying on the VATSIM network (v3 data feed). */
 export interface VatsimFlight {
   callsign: string;

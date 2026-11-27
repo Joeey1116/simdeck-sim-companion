@@ -4,6 +4,8 @@
 // the data sources that browsers cannot reach directly:
 //   /api/wx/*          -> NOAA Aviation Weather Center (no CORS headers)
 //   /api/track/{CS}    -> adsb.lol live ADS-B by callsign (no CORS headers)
+//   /api/finder/*      -> Route Finder: adsb.lol by type / by point,
+//                         adsbdb callsign routes (see handleFinder)
 //   /api/charts?apt=   -> FAA d-TPP chart index resolver (see below)
 // Native builds call the wx/adsb.lol endpoints directly; charts always
 // resolve through this Worker because the FAA index is a 16 MB XML file
@@ -13,6 +15,8 @@ const WX_PREFIX = '/api/wx';
 const WX_UPSTREAM = 'https://aviationweather.gov/api/data';
 const TRACK_PREFIX = '/api/track/';
 const ADSB_UPSTREAM = 'https://api.adsb.lol/v2/callsign';
+const FINDER_PREFIX = '/api/finder/';
+const ADSBDB_UPSTREAM = 'https://api.adsbdb.com/v0/callsign';
 const UA = 'simdeck/1.0 (flight-sim companion)';
 
 const CORS = {
@@ -100,6 +104,88 @@ async function handleTrack(request, url) {
     status: resp.status,
     headers: { 'Content-Type': 'application/json', ...CORS },
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* /api/finder — Route Finder proxies                                  */
+/*                                                                     */
+/*   /api/finder/type/{TYPE}          -> adsb.lol /v2/type/{TYPE}      */
+/*   /api/finder/point/{lat}/{lon}/{nm} -> adsb.lol /v2/point/...      */
+/*   /api/finder/route/{CS}           -> adsbdb /v0/callsign/{CS}      */
+/*                                                                     */
+/* Same shape as handleTrack: edge cache + a couple of retries on      */
+/* 429/503 (shared Worker egress IPs drain adsb.lol's per-IP bucket;   */
+/* a retry often egresses differently). Traffic responses cache for    */
+/* 30 s like the Tracker; route responses are schedule data and        */
+/* cache for 10 minutes, which also keeps adsbdb lookups gentle.       */
+/* ------------------------------------------------------------------ */
+
+async function proxyCachedJson(upstream, cacheSeconds) {
+  const cache = caches.default;
+  const cacheKey = new Request(upstream);
+  const hit = await cache.match(cacheKey);
+  if (hit) {
+    const headers = new Headers(hit.headers);
+    headers.set('Access-Control-Allow-Origin', '*');
+    return new Response(hit.body, { status: hit.status, headers });
+  }
+  let resp = null;
+  let body = '';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, 300 * attempt));
+    resp = await fetch(upstream, {
+      headers: { Accept: 'application/json', 'User-Agent': UA },
+    });
+    body = await resp.text();
+    if (resp.status !== 429 && resp.status !== 503) break;
+  }
+  if (resp.ok) {
+    await cache.put(
+      cacheKey,
+      new Response(body, {
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': `public, max-age=${cacheSeconds}`,
+        },
+      }),
+    );
+  }
+  return new Response(body, {
+    status: resp.status,
+    headers: { 'Content-Type': 'application/json', ...CORS },
+  });
+}
+
+async function handleFinder(request, url) {
+  const rest = url.pathname.slice(FINDER_PREFIX.length);
+  const parts = rest.split('/').filter(Boolean);
+
+  if (parts[0] === 'type' && parts.length === 2) {
+    const type = parts[1].toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!/^[A-Z0-9]{2,5}$/.test(type)) return jsonResponse({ error: 'bad aircraft type' }, 400);
+    return proxyCachedJson(`https://api.adsb.lol/v2/type/${type}`, 30);
+  }
+
+  if (parts[0] === 'point' && parts.length === 4) {
+    const lat = Number(parts[1]);
+    const lon = Number(parts[2]);
+    const nm = Number(parts[3]);
+    if (
+      !Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(nm) ||
+      lat < -90 || lat > 90 || lon < -180 || lon > 180 || nm < 1 || nm > 250
+    ) {
+      return jsonResponse({ error: 'bad point query' }, 400);
+    }
+    return proxyCachedJson(`https://api.adsb.lol/v2/point/${lat}/${lon}/${nm}`, 30);
+  }
+
+  if (parts[0] === 'route' && parts.length === 2) {
+    const cs = parts[1].toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!cs || cs.length > 10) return jsonResponse({ error: 'bad callsign' }, 400);
+    return proxyCachedJson(`${ADSBDB_UPSTREAM}/${cs}`, 600);
+  }
+
+  return jsonResponse({ error: 'unknown finder route' }, 404);
 }
 
 /* ------------------------------------------------------------------ */
@@ -282,6 +368,10 @@ export default {
     if (path.startsWith(TRACK_PREFIX)) {
       if (request.method === 'OPTIONS') return preflight();
       return handleTrack(request, url);
+    }
+    if (path.startsWith(FINDER_PREFIX)) {
+      if (request.method === 'OPTIONS') return preflight();
+      return handleFinder(request, url);
     }
     if (path === WX_PREFIX || path.startsWith(WX_PREFIX + '/')) {
       if (request.method === 'OPTIONS') return preflight();
