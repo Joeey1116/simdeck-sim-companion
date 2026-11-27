@@ -36,6 +36,10 @@ import { colors, fontSize, radius, spacing } from '../../src/theme';
 const PAGE_CARDS = 25;
 const MAX_LOOKUPS_PER_BATCH = 75;
 
+function applyAirline(pool: FinderFlight[], airline: string | null): FinderFlight[] {
+  return airline ? pool.filter((f) => f.airlineCode === airline) : pool;
+}
+
 function Chip({
   label,
   active,
@@ -59,9 +63,10 @@ function Chip({
 function FlightCard({ card }: { card: RouteCardData }) {
   const { flight, route } = card;
   const airline = route.airlineName ?? AIRLINE_NAMES[flight.airlineCode] ?? flight.airlineCode;
-  const routeCities = [route.originCity, route.destinationCity].every(Boolean)
-    ? `${route.originCity} → ${route.destinationCity}`
-    : undefined;
+  const routeCities =
+    route.originCity && route.destinationCity
+      ? `${route.originCity} → ${route.destinationCity}`
+      : undefined;
   return (
     <Card>
       <View style={styles.flightHeader}>
@@ -112,13 +117,8 @@ export default function RouteFinderScreen() {
   const cursorRef = useRef(0);
   const genRef = useRef(0);
   const loadingRef = useRef(false);
-  const filteredRef = useRef<FinderFlight[]>([]);
 
-  const filtered = useMemo(() => {
-    if (!pool) return [];
-    return airlineFilter ? pool.filter((f) => f.airlineCode === airlineFilter) : pool;
-  }, [pool, airlineFilter]);
-  filteredRef.current = filtered;
+  const filtered = useMemo(() => (pool ? applyAirline(pool, airlineFilter) : []), [pool, airlineFilter]);
 
   const airlineOptions = useMemo(() => {
     if (!pool) return [];
@@ -130,35 +130,10 @@ export default function RouteFinderScreen() {
       .map(([code, count]) => ({ code, count, name: AIRLINE_NAMES[code] }));
   }, [pool]);
 
-  const loadPool = async (type: string | null) => {
-    genRef.current += 1;
-    setLoadingPool(true);
-    setError(null);
-    setPool(null);
-    setCards([]);
-    setExhausted(false);
-    cursorRef.current = 0;
-    try {
-      const flights = await fetchAirbornePool(type);
-      setPool(flights);
-      setPoolAt(Date.now());
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load live traffic.');
-    } finally {
-      setLoadingPool(false);
-    }
-  };
-
-  // Initial load: the all-types hub sample.
-  useEffect(() => {
-    void loadPool(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const loadMore = async () => {
+  /** Resolve routes for the next batch of `list` and append cards. */
+  const loadMore = async (list: FinderFlight[]) => {
     if (loadingRef.current) return;
     const gen = genRef.current;
-    const list = filteredRef.current;
     if (cursorRef.current >= list.length) {
       setExhausted(true);
       return;
@@ -174,7 +149,7 @@ export default function RouteFinderScreen() {
         cursorRef.current += chunk.length;
         lookups += chunk.length;
         const routes = await Promise.all(chunk.map((f) => fetchRoute(f.callsign)));
-        if (genRef.current !== gen) return; // filters changed mid-flight
+        if (genRef.current !== gen) return; // selection changed mid-flight
         chunk.forEach((f, i) => {
           const route = routes[i];
           if (!route) return;
@@ -197,31 +172,76 @@ export default function RouteFinderScreen() {
       loadingRef.current = false;
       if (genRef.current === gen) {
         setCards((prev) => {
-          const seen = new Set(prev.map((c) => `${c.flight.callsign}|${c.route.origin}|${c.route.destination}`));
-          return [...prev, ...added.filter((c) => !seen.has(`${c.flight.callsign}|${c.route.origin}|${c.route.destination}`))];
+          const key = (c: RouteCardData) => `${c.flight.callsign}|${c.route.origin}|${c.route.destination}`;
+          const seen = new Set(prev.map(key));
+          return [...prev, ...added.filter((c) => !seen.has(key(c)))];
         });
-        setExhausted(cursorRef.current >= filteredRef.current.length);
+        setExhausted(cursorRef.current >= list.length);
         setLoadingCards(false);
       }
     }
   };
 
-  // New pool or new airline filter: restart pagination from the top.
-  useEffect(() => {
-    if (!pool) return;
+  /** Fetch a fresh pool (event-handler path: type change, refresh, retry). */
+  const loadPool = async (type: string | null, airline: string | null) => {
     genRef.current += 1;
-    cursorRef.current = 0;
+    setLoadingPool(true);
+    setError(null);
+    setPool(null);
     setCards([]);
     setExhausted(false);
-    void loadMore();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pool, airlineFilter]);
+    cursorRef.current = 0;
+    try {
+      const flights = await fetchAirbornePool(type);
+      setPool(flights);
+      setPoolAt(Date.now());
+      void loadMore(applyAirline(flights, airline));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load live traffic.');
+    } finally {
+      setLoadingPool(false);
+    }
+  };
+
+  // Initial load: the all-types hub sample. All state updates happen
+  // after the await, per the pattern used across the app.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const flights = await fetchAirbornePool(null);
+        if (cancelled) return;
+        setPool(flights);
+        setPoolAt(Date.now());
+        void loadMore(flights);
+      } catch (e) {
+        if (!cancelled) {
+          setError(e instanceof Error ? e.message : 'Could not load live traffic.');
+        }
+      } finally {
+        if (!cancelled) setLoadingPool(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const onType = (t: string | null) => {
     if (t === typeFilter) return;
     setTypeFilter(t);
     setAirlineFilter(null);
-    void loadPool(t);
+    void loadPool(t, null);
+  };
+
+  const onAirline = (code: string | null) => {
+    if (code === airlineFilter || !pool) return;
+    genRef.current += 1;
+    setAirlineFilter(code);
+    cursorRef.current = 0;
+    setCards([]);
+    setExhausted(false);
+    void loadMore(applyAirline(pool, code));
   };
 
   const typeChips = useMemo(() => {
@@ -259,22 +279,21 @@ export default function RouteFinderScreen() {
         </View>
         <CardTitle>Airline</CardTitle>
         <View style={styles.chipRow}>
-          <Chip
-            label="All airlines"
-            active={airlineFilter === null}
-            onPress={() => setAirlineFilter(null)}
-          />
+          <Chip label="All airlines" active={airlineFilter === null} onPress={() => onAirline(null)} />
           {airlineOptions.map((a) => (
             <Chip
               key={a.code}
               label={`${a.name ?? a.code} (${a.count})`}
               active={airlineFilter === a.code}
-              onPress={() => setAirlineFilter(a.code)}
+              onPress={() => onAirline(a.code)}
             />
           ))}
         </View>
         <View style={styles.btnGap}>
-          <GhostButton title="Refresh live traffic" onPress={() => void loadPool(typeFilter)} />
+          <GhostButton
+            title="Refresh live traffic"
+            onPress={() => void loadPool(typeFilter, airlineFilter)}
+          />
         </View>
       </Card>
 
@@ -282,7 +301,10 @@ export default function RouteFinderScreen() {
         <>
           <ErrorBox message={error} />
           <View style={styles.retryWrap}>
-            <GhostButton title="Try again" onPress={() => void loadPool(typeFilter)} />
+            <GhostButton
+              title="Try again"
+              onPress={() => void loadPool(typeFilter, airlineFilter)}
+            />
           </View>
         </>
       ) : null}
@@ -337,7 +359,7 @@ export default function RouteFinderScreen() {
       {!loadingPool && pool && !exhausted && filtered.length > 0 ? (
         <GhostButton
           title={loadingCards ? 'Resolving routes…' : 'Show more flights'}
-          onPress={() => void loadMore()}
+          onPress={() => void loadMore(filtered)}
         />
       ) : null}
 
