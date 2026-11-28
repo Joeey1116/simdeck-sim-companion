@@ -819,5 +819,104 @@ target 'cockpit-companion-app-macOS' do
               'missing after patch — re-check the Mac patch.'
       end
     end
+
+    # Adapt react-native-reanimated 4.7.1's PropValueProcessor
+    # to the facebook::react gradient types react-native-macos
+    # 0.83 actually ships. Reanimated 4.7.1 is written against
+    # the newer (RN 0.85+) graphics headers, where
+    # LinearGradient::direction IS the variant
+    # std::variant<Float, GradientKeyword> itself. The 0.83
+    # fork wraps that same variant in a GradientDirection
+    # struct: LinearGradient::direction is
+    # {GradientDirectionType type,
+    #  std::variant<Float, GradientKeyword> value}, with the
+    # type tag (Angle / Keyword) kept in sync with the held
+    # alternative by the fork's own props conversions (its
+    # LinearGradient::toString branches on the tag and then
+    # std::get<>s the value the same way). So the fork form of
+    # each test/extraction is the same call one level down, on
+    # direction.value — identical results for both alternatives,
+    # and the fork has no third alternative to degrade.
+    #
+    # The other variant uses in the same file already match
+    # the fork and need no patch (SimDeck Mac run #5 proved it:
+    # its only errors were the three direction sites below) —
+    # BackgroundImage is std::variant<LinearGradient,
+    # RadialGradient> in both header generations, and
+    # RadialGradientSize exposes its variant as a `value`
+    # member in both, which is why reanimated's
+    # radialGradient.size.value calls compile as written. A
+    # sweep of reanimated's Common/ and apple/ trees found
+    # every other holds_alternative / std::get / std::get_if /
+    # std::visit / .index() use operating on reanimated's own
+    # variant types (PlatformValue, CSSValueVariant storage,
+    # transform operations, layout-animation operations, path
+    # segments), never on facebook::react graphics types, and
+    # no other file references the gradient types at all.
+    # Unlike the animation-backend patch above, this code path
+    # is live (getViewProp("backgroundImage")), so the
+    # adaptation is kept strictly equivalent, not just
+    # compilable. Exact-match, verified, RAISES on mismatch,
+    # idempotent — same contract as the patches above. Scoped
+    # to this macOS Podfile's post_install only; iOS/tvOS/
+    # Android compile reanimated against RN 0.88's gradient
+    # headers and are untouched.
+    reanimated_prop_value_cpp = File.join(
+      reanimated_backend_root, 'NativeModules',
+      'PropValueProcessor.cpp')
+    reanimated_apply_pairs.call(
+      reanimated_prop_value_cpp,
+      [
+        [
+          '  if (std::holds_alternative<Float>(linearGradient.direction)) {',
+          [
+            '  // react-native-macos 0.83 (Mac build only; patched in by',
+            '  // macos/Podfile): LinearGradient::direction is a',
+            '  // GradientDirection struct on this platform and the variant',
+            '  // upstream treats as the direction itself lives in its',
+            '  // `value` member (its `type` tag is kept in sync with the',
+            "  // variant by the fork's own props conversions), so test",
+            '  // and extract one level down.',
+            '  if (std::holds_alternative<Float>(linearGradient.direction.value)) {',
+          ].join("\n"),
+        ],
+        [
+          '    direction.setProperty(rt, "value", static_cast<double>(std::get<Float>(linearGradient.direction)));',
+          '    direction.setProperty(rt, "value", static_cast<double>(std::get<Float>(linearGradient.direction.value)));',
+        ],
+        [
+          '    switch (std::get<GradientKeyword>(linearGradient.direction)) {',
+          '    switch (std::get<GradientKeyword>(linearGradient.direction.value)) {',
+        ],
+      ],
+      'PropValueProcessor.cpp')
+
+    # Verification: the un-navigated direction expressions may
+    # not survive, the .value forms must be present, and the
+    # file's fork-correct variant uses (BackgroundImage itself
+    # and RadialGradientSize::value) must still be intact.
+    if File.exist?(reanimated_prop_value_cpp)
+      body = File.read(reanimated_prop_value_cpp)
+      if body.include?('linearGradient.direction)')
+        raise 'PropValueProcessor.cpp: still treats ' \
+              'LinearGradient::direction as a variant itself — ' \
+              'the react-native-macos 0.83 fork wraps it in ' \
+              'GradientDirection; re-check the Mac patch.'
+      end
+
+      unless body.include?('std::holds_alternative<Float>(' \
+                           'linearGradient.direction.value)') &&
+             body.include?('std::get<Float>(' \
+                           'linearGradient.direction.value)') &&
+             body.include?('std::get<GradientKeyword>(' \
+                           'linearGradient.direction.value)') &&
+             body.include?('std::holds_alternative<LinearGradient>(' \
+                           'backgroundImage)') &&
+             body.include?('radialGradient.size.value')
+        raise 'PropValueProcessor.cpp: expected gradient ' \
+              'variant uses missing after patch — re-check ' \
+              'the Mac patch.'
+      end
+    end
   end
 end
