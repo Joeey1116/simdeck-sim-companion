@@ -16,7 +16,7 @@
     "expo-web-browser": "~58.1.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "react-native": "0.88.1",
+    "react-native": "npm:react-native-tvos@0.88.1-0",
     "react-native-gesture-handler": "^3.5.0",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
@@ -27,6 +27,7 @@
   },
   "devDependencies": {
     "@react-native-community/cli": "^20.2.0",
+    "@react-native-tvos/config-tv": "0.1.7",
     "@react-native/metro-config": "^0.88.1",
     "@types/react": "~19.3.0",
     "eslint": "^9.0.0",

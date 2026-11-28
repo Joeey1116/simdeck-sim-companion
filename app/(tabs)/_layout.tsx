@@ -168,6 +168,18 @@ export default function TabsLayout() {
   if (Platform.OS === 'web') {
     return <WebTabsLayout />;
   }
+  // tvOS rollout (Nov 27, 2026, replicating the Flight Journal pilot):
+  // NativeTabs (Liquid Glass UITabBar) is not the tvOS navigation model
+  // — Apple TV needs a focus-driven bar the Siri Remote can move
+  // through. The JS Tabs bar above is built from Pressables, which the
+  // react-native-tvos fork makes focusable with native focus events, so
+  // the same five tabs (Home/Brief/Track/Tools/Settings) render and are
+  // reachable by remote. iOS/Android never take this branch
+  // (Platform.isTV is false there); the .macos layout variant is a
+  // separate file and is untouched.
+  if ((Platform as unknown as { isTV?: boolean }).isTV) {
+    return <WebTabsLayout />;
+  }
   return <NativeTabsLayout />;
 }
 
