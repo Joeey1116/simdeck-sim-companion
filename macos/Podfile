@@ -149,5 +149,47 @@ target 'cockpit-companion-app-macOS' do
       File.delete(modulemap_path)
       File.write(modulemap_path, glog_textual_modulemap)
     end
+
+    # Guard react-native-safe-area-context's Fabric
+    # safeAreaInsetsDidChange override against macOS. Version 5.11.1
+    # (the SDK 58 / RN 0.88-compatible release — the rest of the fleet
+    # is still on 5.7.0 with SDK 57 / RN 0.86, so matching their
+    # version is not an option here) implements
+    # -[RNCSafeAreaViewComponentView safeAreaInsetsDidChange] with a
+    # [super safeAreaInsetsDidChange] call. That selector is
+    # UIKit-only: iOS's RCTViewComponentView declares it, but
+    # react-native-macos 0.83's RCTViewComponentView (NSView-based)
+    # does not, so the macOS compile dies with "no visible @interface
+    # for 'RCTViewComponentView' declares the selector
+    # 'safeAreaInsetsDidChange'" (SimDeck Mac run #1, exit 65, ~16
+    # minutes into the archive — the run's only error, after 112
+    # targets had compiled). It is the library's only such super
+    # call: both provider implementations define the method without
+    # calling super. Wrapping just the super call in
+    # #if !TARGET_OS_OSX leaves the rest of the override intact (the
+    # view still follows its own insets when it is its own provider)
+    # and is a provable no-op everywhere else: on iOS/tvOS
+    # TARGET_OS_OSX is 0, so the original call compiles verbatim.
+    # The pod is a path pod, so its sources compile in place from
+    # node_modules and the patch edits that file directly; CI starts
+    # from a fresh npm install each run and this hook reapplies the
+    # guard on every macOS pod install. Idempotent — a file that
+    # already carries the guard is left alone. Scoped to this macOS
+    # Podfile's post_install only.
+    safe_area_view_mm = File.expand_path(
+      '../node_modules/react-native-safe-area-context/ios/Fabric/RNCSafeAreaViewComponentView.mm',
+      installer.config.installation_root)
+    if File.exist?(safe_area_view_mm)
+      safe_area_contents = File.read(safe_area_view_mm)
+      safe_area_super_call = "  [super safeAreaInsetsDidChange];\n"
+      safe_area_guarded_call =
+        "#if !TARGET_OS_OSX\n  [super safeAreaInsetsDidChange];\n#endif\n"
+      if safe_area_contents.include?(safe_area_super_call) &&
+         !safe_area_contents.include?(safe_area_guarded_call)
+        File.write(safe_area_view_mm,
+                   safe_area_contents.sub(safe_area_super_call,
+                                          safe_area_guarded_call))
+      end
+    end
   end
 end
