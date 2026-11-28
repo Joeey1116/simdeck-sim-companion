@@ -261,5 +261,183 @@ target 'cockpit-companion-app-macOS' do
               'react-native-svg has changed; re-check the Mac patch.'
       end
     end
+
+    # Trim react-native-reanimated 4.7.1's Fabric "updates" headers
+    # to the facebook::react::PropName members react-native-macos
+    # 0.83's renderer actually defines. Reanimated's
+    # propNameFromString.h maps ~120 style prop names onto PropName
+    # values, and PropsLayoutFilter.h's isLayoutProp() tests against
+    # a set of them — both written against the iOS renderer's
+    # AnimatedProps.h, whose PropName enum has 56 members. The 0.83
+    # fork's AnimatedProps.h defines exactly six: OPACITY, WIDTH,
+    # HEIGHT, BORDER_RADII, FLEX, TRANSFORM. Every other reference
+    # is a hard compile error ("no member named 'BORDER_WIDTH' in
+    # namespace 'facebook::react'", repeated for BORDER_COLOR,
+    # MARGIN, PADDING, POSITION, ... up to clang's 20-error limit,
+    # all in propNameFromString.h, triggered from
+    # UpdatesRegistry.cpp — SimDeck Mac run #3, exit 65, ~25 minutes
+    # into the archive, after the react-native-svg fix above had
+    # already cleared that library). Neither green Mac app (Flight
+    # Journal, Rewards) uses react-native-reanimated at all, so
+    # there is no fleet version or fix to align to.
+    #
+    # Trimming — not remapping — is the behavior-safe shape, for
+    # three reasons. (1) The fork's AnimatedPropsBuilder can only
+    # create typed AnimatedProps for OPACITY, WIDTH, HEIGHT,
+    # BORDER_RADII and TRANSFORM; every other style prop already
+    # reaches the animation backend as rawProps, verbatim, on this
+    # platform. (2) propNameFromString() and isLayoutProp() only
+    # CLASSIFY props: UpdatesRegistry uses them to split an update
+    # into a non-layout part (applied immediately) and a layout part
+    # (deferred to the next full flush). The prop values themselves
+    # are stored and applied unchanged either way, and every caller
+    # handles a nullopt from propNameFromString(). (3) Mapping a
+    # removed name onto a surviving member (margin -> WIDTH) would
+    # actively corrupt that classification. Net effect on macOS:
+    # an update touching only removed props (margin, padding,
+    # backgroundColor, ...) is classified non-layout and applied in
+    # the immediate batch instead of the deferred one — identical
+    # final rendered state. All six surviving members keep their
+    # exact iOS classification, including WIDTH/HEIGHT/FLEX as
+    # layout props.
+    #
+    # The patch replaces the two initializers wholesale between
+    # their anchors, then VERIFIES: neither file may still reference
+    # a missing member, and propNameFromString.h must still carry
+    # all six surviving members. Like the react-native-svg patch
+    # above, it RAISES on any mismatch instead of failing silently —
+    # a silent miss costs a ~25-minute archive. Idempotent: a file
+    # with no missing-member references is verified and left alone.
+    # The pod is a path pod, so the patch edits the node_modules
+    # files in place; CI starts from a fresh npm install each run
+    # and this hook reapplies the trim on every macOS pod install.
+    # Scoped to this macOS Podfile's post_install only — iOS/tvOS
+    # compile reanimated against RN 0.88's full enum and are
+    # untouched.
+    reanimated_missing_members = %w[
+      ALIGN_CONTENT ALIGN_ITEMS ALIGN_SELF ASPECT_RATIO
+      BACKFACE_VISIBILITY BACKGROUND_COLOR BORDER_COLOR BORDER_CURVES
+      BORDER_STYLES BORDER_WIDTH BOX_SHADOW BOX_SIZING COLUMN_GAP
+      CURSOR DIRECTION DISPLAY FILTER FLEX_BASIS FLEX_DIRECTION
+      FLEX_GROW FLEX_SHRINK FLEX_WRAP ISOLATION JUSTIFY_CONTENT MARGIN
+      MAX_HEIGHT MAX_WIDTH MIN_HEIGHT MIN_WIDTH MIX_BLEND_MODE
+      OUTLINE_COLOR OUTLINE_OFFSET OUTLINE_STYLE OUTLINE_WIDTH PADDING
+      POINTER_EVENTS POSITION POSITION_TYPE ROW_GAP SHADOW_COLOR
+      SHADOW_OFFSET SHADOW_OPACITY SHADOW_RADIUS STYLE_OVERFLOW
+      TRANSFORM_ORIGIN Z_INDEX
+    ]
+    reanimated_kept_members = %w[
+      OPACITY WIDTH HEIGHT BORDER_RADII FLEX TRANSFORM
+    ]
+    reanimated_updates_dir = File.expand_path(
+      '../node_modules/react-native-reanimated/Common/cpp/reanimated/Fabric/updates',
+      installer.config.installation_root)
+
+    # propNameFromString.h — keep only the entries whose target
+    # member exists in the fork's enum (opacity, width, height, the
+    # thirteen border-radius names, flex, transform).
+    reanimated_prop_name_h = File.join(reanimated_updates_dir,
+                                       'propNameFromString.h')
+    if File.exist?(reanimated_prop_name_h)
+      contents = File.read(reanimated_prop_name_h)
+      if reanimated_missing_members.any? do |m|
+           contents.include?("facebook::react::#{m}")
+         end
+        anchor = 'static const std::unordered_map<std::string, ' \
+                 'facebook::react::PropName> propNameMap = {'
+        start_idx = contents.index(anchor)
+        end_idx = start_idx && contents.index('};', start_idx)
+        unless start_idx && end_idx
+          raise 'propNameFromString.h: propNameMap initializer not ' \
+                'found in its expected shape — react-native-' \
+                'reanimated has changed; re-check the Mac patch.'
+        end
+
+        kept_map = <<~CPP
+          static const std::unordered_map<std::string, facebook::react::PropName> propNameMap = {
+              {"opacity", facebook::react::OPACITY},
+              {"width", facebook::react::WIDTH},
+              {"height", facebook::react::HEIGHT},
+              {"borderRadius", facebook::react::BORDER_RADII},
+              {"borderTopRightRadius", facebook::react::BORDER_RADII},
+              {"borderTopLeftRadius", facebook::react::BORDER_RADII},
+              {"borderBottomRightRadius", facebook::react::BORDER_RADII},
+              {"borderBottomLeftRadius", facebook::react::BORDER_RADII},
+              {"borderTopStartRadius", facebook::react::BORDER_RADII},
+              {"borderTopEndRadius", facebook::react::BORDER_RADII},
+              {"borderBottomStartRadius", facebook::react::BORDER_RADII},
+              {"borderBottomEndRadius", facebook::react::BORDER_RADII},
+              {"borderStartStartRadius", facebook::react::BORDER_RADII},
+              {"borderStartEndRadius", facebook::react::BORDER_RADII},
+              {"borderEndStartRadius", facebook::react::BORDER_RADII},
+              {"borderEndEndRadius", facebook::react::BORDER_RADII},
+              {"flex", facebook::react::FLEX},
+              {"transform", facebook::react::TRANSFORM},
+          };
+        CPP
+        contents = contents[0...start_idx] + kept_map +
+                   contents[(end_idx + 2)..]
+        File.write(reanimated_prop_name_h, contents)
+      end
+      verify = File.read(reanimated_prop_name_h)
+      leaked = reanimated_missing_members.select do |m|
+        verify.include?("facebook::react::#{m}")
+      end
+      unless leaked.empty?
+        raise 'propNameFromString.h: still references PropName ' \
+              'members the react-native-macos 0.83 renderer does ' \
+              "not define: #{leaked.join(', ')} — re-check the " \
+              'Mac patch.'
+      end
+      missing_kept = reanimated_kept_members.reject do |m|
+        verify.include?("facebook::react::#{m}")
+      end
+      unless missing_kept.empty?
+        raise 'propNameFromString.h: expected PropName entries ' \
+              "missing after patch: #{missing_kept.join(', ')} — " \
+              're-check the Mac patch.'
+      end
+    end
+
+    # PropsLayoutFilter.h — the same trim for isLayoutProp()'s
+    # layoutPropNames set: of its members only WIDTH, HEIGHT and
+    # FLEX exist in the fork's enum.
+    reanimated_props_filter_h = File.join(reanimated_updates_dir,
+                                          'PropsLayoutFilter.h')
+    if File.exist?(reanimated_props_filter_h)
+      contents = File.read(reanimated_props_filter_h)
+      if reanimated_missing_members.any? do |m|
+           contents.include?("facebook::react::#{m}")
+         end
+        anchor = 'static const std::set<facebook::react::PropName> ' \
+                 'layoutPropNames = {'
+        start_idx = contents.index(anchor)
+        end_idx = start_idx && contents.index('};', start_idx)
+        unless start_idx && end_idx
+          raise 'PropsLayoutFilter.h: layoutPropNames initializer ' \
+                'not found in its expected shape — react-native-' \
+                'reanimated has changed; re-check the Mac patch.'
+        end
+
+        kept_set = <<~CPP
+          static const std::set<facebook::react::PropName> layoutPropNames = {
+              facebook::react::WIDTH, facebook::react::HEIGHT, facebook::react::FLEX,
+          };
+        CPP
+        contents = contents[0...start_idx] + kept_set +
+                   contents[(end_idx + 2)..]
+        File.write(reanimated_props_filter_h, contents)
+      end
+      verify = File.read(reanimated_props_filter_h)
+      leaked = reanimated_missing_members.select do |m|
+        verify.include?("facebook::react::#{m}")
+      end
+      unless leaked.empty?
+        raise 'PropsLayoutFilter.h: still references PropName ' \
+              'members the react-native-macos 0.83 renderer does ' \
+              "not define: #{leaked.join(', ')} — re-check the " \
+              'Mac patch.'
+      end
+    end
   end
 end
