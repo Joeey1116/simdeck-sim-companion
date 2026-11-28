@@ -191,5 +191,75 @@ target 'cockpit-companion-app-macOS' do
                                           safe_area_guarded_call))
       end
     end
+
+    # Force react-native-svg 15.16.0's RNSVGImage Fabric view onto
+    # the pre-0.85 ImageResponseObserver API for this macOS build.
+    # RNSVGImage.mm gates its addObserver/removeObserver calls on
+    # REACT_NATIVE_MINOR_VERSION > 84: above 84 it passes the
+    # std::shared_ptr<RCTImageResponseObserverProxy> itself (the
+    # RN 0.85+ coordinator API), at or below it passes the
+    # dereferenced observer (const ImageResponseObserver &). The
+    # macro is injected by RNSVG.podspec from the `react-native`
+    # package it resolves — here the iOS react-native-tvos 0.88.1 —
+    # so in this install it is 88 and the shared_ptr branch is
+    # selected. But the core headers this build actually compiles
+    # against are react-native-macos 0.83's, whose
+    # ImageResponseObserverCoordinator still declares
+    # addObserver(const ImageResponseObserver &) — hence
+    # "no viable conversion from
+    # 'std::shared_ptr<RCTImageResponseObserverProxy>' to
+    # 'const ImageResponseObserver'" at RNSVGImage.mm:126 and :137
+    # (SimDeck Mac run #2, exit 65, ~25 minutes into the archive).
+    # Neither green Mac app (Flight Journal, Rewards) uses
+    # react-native-svg, so there is no fleet version to align to,
+    # and no svg release helps: versions carrying the gate all key
+    # it on the same resolved react-native version, and pre-gate
+    # versions use the old API unconditionally, which would break
+    # this app's iOS build against RN 0.88's shared_ptr
+    # coordinator. Adding && !TARGET_OS_OSX to the gate's two
+    # occurrences (the only REACT_NATIVE_MINOR_VERSION gates in
+    # the library's apple/ tree, both in this one method) makes
+    # the macOS compile take the dereferenced branch that matches
+    # the 0.83 fork headers. TARGET_OS_OSX is already used
+    # elsewhere in this same file (the NSImage/UIImage
+    # didReceiveImage split). The pod is a path pod, so the patch
+    # edits the node_modules file in place; CI starts from a fresh
+    # npm install each run and this hook reapplies it on every
+    # macOS pod install. Unlike the safe-area guard above, this
+    # patch RAISES when its expected call sites are not found: a
+    # silent miss costs a ~25-minute archive before failing, so if
+    # a future svg release changes these lines, pod install fails
+    # immediately with the reason instead. Idempotent — a file
+    # that already carries the macOS condition is verified and
+    # left alone. Scoped to this macOS Podfile's post_install
+    # only; iOS/tvOS/Android installs never run it, so the iOS
+    # build keeps the shared_ptr branch its RN 0.88 headers
+    # expect.
+    rnsvg_image_mm = File.expand_path(
+      '../node_modules/react-native-svg/apple/Elements/RNSVGImage.mm',
+      installer.config.installation_root)
+    if File.exist?(rnsvg_image_mm)
+      rnsvg_contents = File.read(rnsvg_image_mm)
+      rnsvg_gate = "#if REACT_NATIVE_MINOR_VERSION > 84\n"
+      rnsvg_gate_macos =
+        "#if REACT_NATIVE_MINOR_VERSION > 84 && !TARGET_OS_OSX\n"
+      if rnsvg_contents.include?(rnsvg_gate_macos)
+        # Already patched — verify both call sites carry the guard.
+        unless rnsvg_contents.scan(rnsvg_gate_macos).length == 2
+          raise 'RNSVGImage.mm: expected exactly 2 macOS-gated ' \
+                'REACT_NATIVE_MINOR_VERSION branches, found ' \
+                "#{rnsvg_contents.scan(rnsvg_gate_macos).length} — " \
+                'react-native-svg has changed; re-check the Mac patch.'
+        end
+      elsif rnsvg_contents.scan(rnsvg_gate).length == 2
+        File.write(rnsvg_image_mm,
+                   rnsvg_contents.gsub(rnsvg_gate, rnsvg_gate_macos))
+      else
+        raise 'RNSVGImage.mm: expected exactly 2 unpatched ' \
+              "'#if REACT_NATIVE_MINOR_VERSION > 84' branches, found " \
+              "#{rnsvg_contents.scan(rnsvg_gate).length} — " \
+              'react-native-svg has changed; re-check the Mac patch.'
+      end
+    end
   end
 end
