@@ -439,5 +439,385 @@ target 'cockpit-companion-app-macOS' do
               'Mac patch.'
       end
     end
+
+    # Adapt react-native-reanimated 4.7.1's animation-backend
+    # integration to the facebook::react animation backend API
+    # react-native-macos 0.83 actually ships. Reanimated 4.7.1 is
+    # written against the newer (RN 0.85+) backend:
+    #
+    #   * AnimationMutations is a struct holding a `batch` vector
+    #     and an asyncFlushSurfaces set; AnimationMutation carries
+    #     a std::shared_ptr<const ShadowNodeFamily> and a
+    #     hasLayoutUpdates flag.
+    #   * UIManagerAnimationBackend declares start(Callback)
+    #     returning a CallbackId, stop(CallbackId) and
+    #     pushAnimationMutations(Callback), and its header defines
+    #     the AnimationTimestamp (std::chrono::duration<double,
+    #     std::milli>) and CallbackId (uint64_t) aliases.
+    #
+    # The 0.83 fork predates all of that (its
+    # UIManagerAnimationBackend.h still carries a TODO to move
+    # the mutation types over): AnimationMutations is a plain
+    # std::vector<AnimationMutation>, AnimationMutation is
+    # {Tag, const ShadowNodeFamily *, AnimatedProps}, the backend
+    # interface declares only onAnimationFrame(double) and
+    # stop(bool), and the concrete facebook::react::AnimationBackend
+    # registers callbacks as std::function<AnimationMutations(float)>
+    # via start(Callback, isAsync). Nothing in the fork ever
+    # installs a backend into UIManager, and this app does not
+    # enable reanimated's USE_ANIMATION_BACKEND static flag (false
+    # in reanimated's staticFlags.json and not overridden in the
+    # app's package.json), so every call site adapted below sits
+    # behind the same if-constexpr gate as upstream and stays
+    # unreachable at runtime — the patch changes no executed
+    # behavior; it makes the integration compile against the
+    # fork's API, translating each use to its fork equivalent:
+    #
+    #   * mutations.batch.X becomes mutations.X (the vector
+    #     itself), and AnimationMutation aggregates drop the
+    #     layout flag and pass the family as a raw pointer via
+    #     .get(). The fork backend derives layout-ness from the
+    #     props themselves (its own layout check inspects exactly
+    #     WIDTH / HEIGHT / FLEX) and consumes mutations
+    #     synchronously inside onAnimationFrame, which is what
+    #     its raw-pointer family field is designed for.
+    #   * Merging two updates for one tag drops the
+    #     hasLayoutUpdates OR-merge: the merged props are what
+    #     the fork inspects, so the classification is preserved.
+    #   * start/stop go through the concrete AnimationBackend
+    #     (downcast from the interface pointer getAnimationBackend
+    #     returns). Reanimated is the only registrant and the
+    #     fork's stop(bool) clears the registered callback, so it
+    #     matches stop(id) here; the stored id is vestigial.
+    #   * pushAnimationMutations has no fork equivalent, so
+    #     handleEventAndFlush runs the callback immediately and
+    #     applies the returned mutations exactly the way the
+    #     fork's AnimationBackend::onAnimationFrame applies
+    #     callback results (group by tag/family; commit through
+    #     the shadow tree when any mutation touches WIDTH /
+    #     HEIGHT / FLEX props, otherwise update synchronously).
+    #   * AnimationTimestamp / CallbackId are defined locally in
+    #     ReanimatedModuleProxy.h with the exact upstream types.
+    #
+    # A sweep of reanimated's Common/ and apple/ trees found
+    # these newer-backend symbols ONLY in UpdatesRegistry.cpp
+    # and ReanimatedModuleProxy.{h,cpp} (SimDeck Mac run #4 died
+    # at UpdatesRegistry.cpp:135-136 — "no member named 'batch'
+    # in 'std::vector<facebook::react::AnimationMutation>'" and
+    # the ShadowNodeFamily::Shared -> const ShadowNodeFamily *
+    # conversion; ReanimatedModuleProxy.cpp simply had not been
+    # reached yet). Like the patches above, every replacement is
+    # exact-match, verified, RAISES on any mismatch, and is
+    # idempotent. The pods are path pods, so the patch edits the
+    # node_modules files in place and reapplies on every macOS
+    # pod install. Scoped to this macOS Podfile's post_install
+    # only; iOS/tvOS/Android compile reanimated against RN 0.88's
+    # backend and are untouched.
+    reanimated_backend_root = File.expand_path(
+      '../node_modules/react-native-reanimated/Common/cpp/reanimated',
+      installer.config.installation_root)
+
+    # Applies exact [original, replacement] fragment pairs to
+    # one file: all-original -> rewrite in place; all-replacement
+    # and no original left -> leave alone (idempotent); anything
+    # else -> raise. (Occurrences are counted with String#split
+    # because String#scan would treat the fragments as regexps.)
+    reanimated_apply_pairs = lambda do |path, pairs, label|
+      if File.exist?(path)
+        contents = File.read(path)
+        if pairs.all? { |(_old, new)| contents.include?(new) } &&
+           pairs.none? { |(old, _new)| contents.include?(old) }
+          # Already patched; the token scan below re-verifies.
+        elsif pairs.all? { |(old, _new)| contents.include?(old) }
+          pairs.each do |old, new|
+            occurrences = contents.split(old, -1).length - 1
+            unless occurrences == 1
+              raise "#{label}: a patch anchor does not occur " \
+                    'exactly once — react-native-reanimated has ' \
+                    'changed; re-check the Mac patch.'
+            end
+
+            contents = contents.sub(old, new)
+          end
+          File.write(path, contents)
+        else
+          raise "#{label}: file is in neither the original nor " \
+                'the patched shape — react-native-reanimated ' \
+                'has changed; re-check the Mac patch.'
+        end
+      end
+    end
+
+    # UpdatesRegistry.cpp — flushNonLayoutUpdates pushes the
+    # non-layout part of each update into the caller's
+    # AnimationMutations. Fork form: push onto the vector itself,
+    # family as a raw pointer, no layout flag (this function by
+    # construction emits only non-layout props).
+    reanimated_updates_registry_cpp = File.join(
+      reanimated_backend_root, 'Fabric', 'updates',
+      'UpdatesRegistry.cpp')
+    reanimated_apply_pairs.call(
+      reanimated_updates_registry_cpp,
+      [[
+        [
+          '      mutations.batch.push_back(',
+          '          AnimationMutation{shadowNodeFamily->getTag(), shadowNodeFamily, std::move(nonLayoutProps), false});',
+        ].join("\n"),
+        [
+          '      // react-native-macos 0.83 (Mac build only; patched in by',
+          '      // macos/Podfile): AnimationMutations is a plain std::vector',
+          '      // on this platform, AnimationMutation holds a raw',
+          '      // ShadowNodeFamily pointer, and there is no layout flag:',
+          '      // the fork backend derives layout-ness from the props',
+          '      // themselves and consumes mutations synchronously, so',
+          '      // push directly onto the vector with .get().',
+          '      mutations.push_back(AnimationMutation{',
+          '          shadowNodeFamily->getTag(), shadowNodeFamily.get(), std::move(nonLayoutProps)});',
+        ].join("\n"),
+      ]],
+      'UpdatesRegistry.cpp')
+
+    # ReanimatedModuleProxy.h — add the AnimationTimestamp /
+    # CallbackId aliases (exact upstream types) plus the <chrono>
+    # include they need, right after the namespace opening.
+    reanimated_proxy_h = File.join(reanimated_backend_root,
+                                   'NativeModules',
+                                   'ReanimatedModuleProxy.h')
+    if File.exist?(reanimated_proxy_h)
+      contents = File.read(reanimated_proxy_h)
+      alias_anchor = [
+        'namespace reanimated {',
+        '',
+        'using namespace facebook;',
+        'using namespace facebook::react;',
+        'using namespace css;',
+      ].join("\n")
+      if contents.include?('using AnimationTimestamp = ' \
+                           'std::chrono::duration<double, std::milli>;')
+        # Already patched; the token scan below re-verifies.
+      elsif contents.include?(alias_anchor)
+        include_anchor = '#include <react/renderer/uimanager/' \
+                         'UIManagerAnimationBackend.h>'
+        occurrences = contents.split(include_anchor, -1).length - 1
+        unless occurrences == 1
+          raise 'ReanimatedModuleProxy.h: backend include anchor ' \
+                'does not occur exactly once — react-native-' \
+                'reanimated has changed; re-check the Mac patch.'
+        end
+
+        alias_addition = [
+          'namespace reanimated {',
+          '',
+          'using namespace facebook;',
+          'using namespace facebook::react;',
+          'using namespace css;',
+          '',
+          '// react-native-macos 0.83 compat (Mac build only; patched',
+          '// in by macos/Podfile): the fork UIManagerAnimationBackend.h',
+          '// predates the AnimationTimestamp and CallbackId aliases',
+          '// upstream added with the choreographer-based backend, so',
+          '// define them here with the exact upstream types.',
+          'using AnimationTimestamp = std::chrono::duration<double, std::milli>;',
+          'using CallbackId = uint64_t;',
+        ].join("\n")
+        contents = contents.sub(include_anchor,
+                                "#{include_anchor}\n\n#include <chrono>")
+        contents = contents.sub(alias_anchor, alias_addition)
+        File.write(reanimated_proxy_h, contents)
+      else
+        raise 'ReanimatedModuleProxy.h: namespace anchor not ' \
+              'found — react-native-reanimated has changed; ' \
+              're-check the Mac patch.'
+      end
+    end
+
+    # ReanimatedModuleProxy.cpp — the backend call sites and the
+    # mutation construction sites.
+    reanimated_proxy_cpp = File.join(reanimated_backend_root,
+                                     'NativeModules',
+                                     'ReanimatedModuleProxy.cpp')
+    reanimated_apply_pairs.call(
+      reanimated_proxy_cpp,
+      [
+        # startBackendIfNeeded: register through the concrete
+        # fork backend, adapting its float timestamp.
+        [
+          [
+            '    animationBackendCallbackId_ =',
+            '        getAnimationBackend()->start([weakThis = weak_from_this()](AnimationTimestamp timestamp) {',
+            '          auto strongThis = weakThis.lock();',
+            '          if (!strongThis) {',
+            '            return AnimationMutations{};',
+            '          }',
+            '          return strongThis->runGrandCallback(timestamp, GrandCallbackSource::AnimationLoop);',
+            '        });',
+          ].join("\n"),
+          [
+            '    // react-native-macos 0.83 (Mac build only; patched in by',
+            '    // macos/Podfile): the fork UIManagerAnimationBackend',
+            '    // interface has no start(); its concrete AnimationBackend',
+            '    // takes (Callback, isAsync) with a float millisecond',
+            '    // timestamp and returns no id. Register through it instead.',
+            '    // The stored id is vestigial here: reanimated is the only',
+            '    // registrant and the fork stop() clears it.',
+            '    animationBackendCallbackId_ = 1;',
+            '    std::static_pointer_cast<AnimationBackend>(getAnimationBackend())',
+            '        ->start(',
+            '            [weakThis = weak_from_this()](float timestamp) {',
+            '              auto strongThis = weakThis.lock();',
+            '              if (!strongThis) {',
+            '                return AnimationMutations{};',
+            '              }',
+            '              return strongThis->runGrandCallback(',
+            '                  AnimationTimestamp{timestamp}, GrandCallbackSource::AnimationLoop);',
+            '            },',
+            '            false);',
+          ].join("\n"),
+        ],
+        # stopBackendIfIdle: fork stop(bool) clears the callback.
+        [
+          '      getAnimationBackend()->stop(animationBackendCallbackId_);',
+          [
+            '      // react-native-macos 0.83 (Mac build only; patched in by',
+            '      // macos/Podfile): the fork backend stop() takes isAsync',
+            '      // and clears the registered callback; reanimated is the',
+            '      // only registrant, so this matches stop(id) here.',
+            '      std::static_pointer_cast<AnimationBackend>(getAnimationBackend())->stop(false);',
+            '      animationBackendCallbackId_ = 0;',
+          ].join("\n"),
+        ],
+        # mutationsFromAnimatedPropsBatch: the vector itself.
+        [
+          '  mutations.batch.reserve(animatedPropsBatch.size());',
+          '  mutations.reserve(animatedPropsBatch.size());',
+        ],
+        [
+          [
+            '  for (auto &[shadowNodeFamily, animatedProps, hasLayoutUpdates] : animatedPropsBatch) {',
+            '    const auto tag = shadowNodeFamily->getTag();',
+          ].join("\n"),
+          [
+            '  for (auto &[shadowNodeFamily, animatedProps, hasLayoutUpdates] : animatedPropsBatch) {',
+            '    // react-native-macos 0.83 (Mac build only; patched in by',
+            '    // macos/Podfile): mutations carry no layout flag on this',
+            '    // platform (the fork backend derives layout-ness from the',
+            '    // props themselves), so the flag is intentionally unused.',
+            '    (void)hasLayoutUpdates;',
+            '    const auto tag = shadowNodeFamily->getTag();',
+          ].join("\n"),
+        ],
+        [
+          [
+            '      mutationIndexByTag.emplace(tag, mutations.batch.size());',
+            '      mutations.batch.push_back(AnimationMutation{tag, shadowNodeFamily, std::move(animatedProps), hasLayoutUpdates});',
+          ].join("\n"),
+          [
+            '      mutationIndexByTag.emplace(tag, mutations.size());',
+            '      mutations.push_back(AnimationMutation{tag, shadowNodeFamily.get(), std::move(animatedProps)});',
+          ].join("\n"),
+        ],
+        [
+          [
+            '      auto &mutation = mutations.batch[it->second];',
+            '      mutation.hasLayoutUpdates |= hasLayoutUpdates;',
+          ].join("\n"),
+          '      auto &mutation = mutations[it->second];',
+        ],
+        # runGrandCallback: emptiness of the vector itself.
+        [
+          '        stopBackendIfIdle(!mutations.batch.empty());',
+          '        stopBackendIfIdle(!mutations.empty());',
+        ],
+        # handleEventAndFlush: run the callback now and apply
+        # the mutations the way the fork backend applies them.
+        [
+          [
+            '  bool handled = false;',
+            '  getAnimationBackend()->pushAnimationMutations([&, source](AnimationTimestamp timestamp) {',
+            '    handled = handleEvent(eventName, emitterReactTag, payload, timestamp.count());',
+            '    return runGrandCallback(timestamp, source);',
+            '  });',
+            '  return handled;',
+          ].join("\n"),
+          [
+            '  bool handled = false;',
+            '  // react-native-macos 0.83 (Mac build only; patched in by',
+            '  // macos/Podfile): the fork backend has no push-style mutation',
+            '  // entry point, so run the callback now and apply the returned',
+            '  // mutations exactly the way the fork',
+            '  // AnimationBackend::onAnimationFrame applies callback results:',
+            '  // group by tag and family, commit through the shadow tree',
+            '  // when any mutation touches layout props (width, height or',
+            '  // flex, the same set the fork checks), otherwise update',
+            '  // synchronously.',
+            '  const auto timestamp = AnimationTimestamp{getAnimationTimestamp_()};',
+            '  handled = handleEvent(eventName, emitterReactTag, payload, timestamp.count());',
+            '  auto mutations = runGrandCallback(timestamp, source);',
+            '  std::unordered_map<Tag, AnimatedProps> updates;',
+            '  std::unordered_set<const ShadowNodeFamily *> families;',
+            '  bool hasAnyLayoutUpdates = false;',
+            '  for (auto &mutation : mutations) {',
+            '    for (auto &prop : mutation.props.props) {',
+            '      if (prop->propName == facebook::react::WIDTH || prop->propName == facebook::react::HEIGHT ||',
+            '          prop->propName == facebook::react::FLEX) {',
+            '        hasAnyLayoutUpdates = true;',
+            '      }',
+            '    }',
+            '    families.insert(mutation.family);',
+            '    updates[mutation.tag] = std::move(mutation.props);',
+            '  }',
+            '  auto backend = std::static_pointer_cast<AnimationBackend>(getAnimationBackend());',
+            '  if (hasAnyLayoutUpdates) {',
+            '    backend->commitUpdatesWithFamilies(families, updates);',
+            '  } else {',
+            '    backend->synchronouslyUpdateProps(updates);',
+            '  }',
+            '  return handled;',
+          ].join("\n"),
+        ],
+      ],
+      'ReanimatedModuleProxy.cpp')
+
+    # Verification: no newer-backend token may survive in the
+    # patched sources, the compat aliases must be present, and
+    # both .cpp files must carry the .get() conversion.
+    reanimated_forbidden_tokens = [
+      'mutations.batch',
+      'pushAnimationMutations',
+      'getAnimationBackend()->start(',
+      'getAnimationBackend()->stop(',
+      'mutation.hasLayoutUpdates',
+      'AnimationMutation{tag, shadowNodeFamily,',
+      'AnimationMutation{shadowNodeFamily->getTag(), shadowNodeFamily,',
+    ]
+    [reanimated_updates_registry_cpp, reanimated_proxy_cpp].each do |path|
+      next unless File.exist?(path)
+
+      body = File.read(path)
+      leaked = reanimated_forbidden_tokens.select do |token|
+        body.include?(token)
+      end
+      unless leaked.empty?
+        raise "#{File.basename(path)}: still uses animation " \
+              'backend API the react-native-macos 0.83 fork does ' \
+              "not provide: #{leaked.join(', ')} — re-check the " \
+              'Mac patch.'
+      end
+
+      unless body.include?('shadowNodeFamily.get()')
+        raise "#{File.basename(path)}: expected the " \
+              'ShadowNodeFamily .get() conversion after patch ' \
+              '— re-check the Mac patch.'
+      end
+    end
+    if File.exist?(reanimated_proxy_h)
+      body = File.read(reanimated_proxy_h)
+      unless body.include?('using AnimationTimestamp = ' \
+                           'std::chrono::duration<double, std::milli>;') &&
+             body.include?('using CallbackId = uint64_t;')
+        raise 'ReanimatedModuleProxy.h: backend compat aliases ' \
+              'missing after patch — re-check the Mac patch.'
+      end
+    end
   end
 end
