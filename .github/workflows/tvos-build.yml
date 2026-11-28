@@ -19,10 +19,11 @@ name: Build tvOS (SimDeck)
 #     app.json therefore carries the plugin with "isTV": false, so every
 #     normal iOS prebuild is untouched; ONLY this workflow sets EXPO_TV=1.
 #
-# APP CLIP: SimDeck has NO App Clip and no clip plugin — nothing to gate.
-# The verify step below asserts the converted tvOS project contains
-# exactly ONE native target (the app), so no unexpected extra target
-# can sneak into the tvOS build.
+# APP CLIP: App Clips are iOS-only. plugins/with-app-clip.js is a
+# complete no-op when EXPO_TV=1, so the converted tvOS project has NO
+# clip target. The verify step below asserts the converted tvOS
+# project contains exactly ONE native target (the app) and no
+# SimDeckClip references, so the clip cannot sneak into the tvOS build.
 #
 # SIGNING (mirrors the macOS playbook): manual signing, ASC API key auth.
 # The provisioning profile is scoped IN THE GENERATED PROJECT by
@@ -46,8 +47,8 @@ name: Build tvOS (SimDeck)
 # workflow run does it, or edit app.json's ios.buildNumber by hand).
 # There is intentionally no commit-back step here.
 #
-# HUMAN PREREQUISITES (portal-side, NOT done yet — the store release is
-# ON HOLD and there is no App Store Connect record for SimDeck yet):
+# HUMAN PREREQUISITES (portal-side, NOT done yet — there is no
+# App Store Connect record for SimDeck yet):
 #   1. App Store Connect record for com.beatrackfaminc.simdeck with the
 #      tvOS platform added. Until it exists, the upload step at the end
 #      of this workflow fails — that is a known portal prerequisite, not
@@ -123,26 +124,30 @@ jobs:
 
       - name: Generate the native project for tvOS (expo prebuild)
         # EXPO_TV=1 is what turns this ios-platform prebuild into a tvOS
-        # project: @react-native-tvos/config-tv converts it in place and
+        # project: @react-native-tvos/config-tv converts it in place,
+        # plugins/with-app-clip.js no-ops (no clip on tvOS), and
         # plugins/with-tvos-signing.js scopes the manual-signing settings
-        # + Release provisioning profile onto the app target. (SimDeck
-        # has no App Clip and no clip plugin — nothing else to gate.)
+        # + Release provisioning profile onto the app target.
         run: npx expo prebuild -p ios --no-install
         env:
           EXPO_TV: '1'
           EXPO_NO_TELEMETRY: '1'
 
-      - name: Verify the generated project is really tvOS (single target)
+      - name: Verify the generated project is really tvOS (and clipless)
         run: |
           grep -q 'SDKROOT = appletvos' ios/SimDeckSimCompanion.xcodeproj/project.pbxproj
           grep -q 'platform :tvos' ios/Podfile
+          if grep -q 'SimDeckClip' ios/SimDeckSimCompanion.xcodeproj/project.pbxproj; then
+            echo "::error::App Clip target leaked into the tvOS project — App Clips are iOS-only."
+            exit 1
+          fi
           TARGETS="$(grep -c 'isa = PBXNativeTarget' ios/SimDeckSimCompanion.xcodeproj/project.pbxproj)"
           if [ "$TARGETS" != "1" ]; then
             echo "::error::Expected exactly 1 native target in the tvOS project, found $TARGETS — an unexpected extra target leaked in."
             exit 1
           fi
           grep -q 'PROVISIONING_PROFILE_SPECIFIER = "SimDeck - Sim Companion"' ios/SimDeckSimCompanion.xcodeproj/project.pbxproj
-          echo "Generated project verified: tvOS SDKROOT, tvos Podfile, exactly one native target, in-project Release profile."
+          echo "Generated project verified: tvOS SDKROOT, tvos Podfile, no clip target, exactly one native target, in-project Release profile."
 
       - name: Install CocoaPods (tvOS target)
         working-directory: ios

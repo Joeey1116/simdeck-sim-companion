@@ -40,6 +40,7 @@
           "resizeMode": "contain"
         }
       ],
+      "./plugins/with-app-clip",
       [
         "@react-native-tvos/config-tv",
         {

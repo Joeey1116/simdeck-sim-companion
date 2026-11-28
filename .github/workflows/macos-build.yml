@@ -52,7 +52,7 @@ name: Build macOS (SimDeck)
 # HUMAN PREREQUISITES:
 #   1. The App Store Connect app record for bundle ID
 #      com.beatrackfaminc.simdeck does NOT exist yet — the store
-#      release is ON HOLD (see ios-build.yml). Create the record and
+#      (see ios-build.yml). Create the record and
 #      add the macOS platform to it before running with the upload
 #      on; with the upload off, a run still produces the .pkg as an
 #      artifact.
@@ -61,8 +61,7 @@ name: Build macOS (SimDeck)
 #      APPLE_TEAM_ID, IOS_DISTRIBUTION_P12, IOS_DISTRIBUTION_PASSWORD
 #      (the same Apple Distribution certificate signs Mac builds).
 #   3. NO App Clip on macOS — App Clips are iOS-only, so there is no
-#      Mac clip profile and nothing to embed. (SimDeck has no App
-#      Clip target on iOS yet either.)
+#      Mac clip profile and nothing to embed.
 
 on:
   workflow_dispatch:

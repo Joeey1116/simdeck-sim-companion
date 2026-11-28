@@ -7,17 +7,15 @@ name: Build Android AAB (SimDeck)
 # completed release (Google still reviews it before it goes live).
 #
 # HUMAN PREREQUISITES (do these first):
-#   1. This app needs its OWN upload keystore — do NOT reuse the main
-#      BeaTrackFam app's keystore. Generate one with EAS
-#      (npx eas-cli credentials -p android) or keytool, then base64-encode
-#      the .jks into the ANDROID_KEYSTORE_BASE64 secret.
-#      NOTE (Nov 27, 2026): SimDeck has NO keystore and NO Play Console
-#      record yet — until they exist, every run stops cleanly at the
-#      "Check the signing secrets are set" step below. That is expected
-#      while the store release is on hold.
-#   2. Create the Play Console app record for package
-#      com.beatrackfaminc.simdeck, and add the four signing secrets plus
-#      PLAY_SERVICE_ACCOUNT_JSON (Settings, Secrets and variables, Actions).
+#   1. This app has its OWN upload keystore (alias "simdeck") — do NOT
+#      reuse the main BeaTrackFam app's keystore. The four signing
+#      secrets are set in this repo (Nov 28, 2026): the run's
+#      "Check the signing secrets are set" step verifies them, and the
+#      keystore-open step verifies the password + alias match.
+#   2. The Play Console app record for package
+#      com.beatrackfaminc.simdeck is still required before running with
+#      "upload_to_play" ON (plus the PLAY_SERVICE_ACCOUNT_JSON secret);
+#      with the upload off, a run still produces the AAB as an artifact.
 #
 # Signing: each run decodes the keystore next to the generated project,
 # points the release build at it via .github/scripts/android-signing.py
