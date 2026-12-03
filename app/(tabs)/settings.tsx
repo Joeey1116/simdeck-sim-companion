@@ -1,5 +1,6 @@
+import Constants from 'expo-constants';
 import React from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { Platform, StyleSheet, Text } from 'react-native';
 import {
   Card,
   CardTitle,
@@ -12,6 +13,19 @@ import {
 import { useApp } from '../../src/context/AppContext';
 import { AIRCRAFT_PERF } from '../../src/data/performance';
 import { colors, fontSize, spacing } from '../../src/theme';
+
+// About version: always read the REAL version from the app config —
+// never hardcode it. A hardcoded "1.0.0" sat here while the app moved
+// to 4.0.0, so Settings lied about the installed version (Joey, Dec 3).
+const _cfg = Constants.expoConfig;
+const APP_VERSION = _cfg?.version ?? '—';
+const _build =
+  Platform.OS === 'android'
+    ? _cfg?.android?.versionCode
+    : Platform.OS === 'ios'
+      ? _cfg?.ios?.buildNumber
+      : null;
+const VERSION_LABEL = _build != null ? `${APP_VERSION} (${_build})` : APP_VERSION;
 
 export default function SettingsScreen() {
   const { settings, updateSettings } = useApp();
@@ -75,7 +89,7 @@ export default function SettingsScreen() {
       <Card>
         <CardTitle>About</CardTitle>
         <DataRow label="App" value="SimDeck: Sim Companion" />
-        <DataRow label="Version" value="1.0.0" />
+        <DataRow label="Version" value={VERSION_LABEL} />
         <DataRow label="Briefings" value="SimBrief public fetcher API" />
         <DataRow label="Weather" value="NOAA Aviation Weather Center" />
         <DataRow label="Charts" value="FAA d-TPP (free official PDFs)" />
