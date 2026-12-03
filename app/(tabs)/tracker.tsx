@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
@@ -33,6 +33,7 @@ import {
   fetchVatsimFlight,
   mapUrl,
   normalizeCallsign,
+  trackerLinks,
 } from '../../src/lib/tracker';
 import type { FlightRouteInfo } from '../../src/lib/tracker';
 import type { SimLinkState, SimPhase, SimSession, TrackedFlight, VatsimFlight } from '../../src/lib/types';
@@ -166,6 +167,17 @@ function RealTracker() {
             we don't use. Nothing is faked: it will appear here live when it's back in
             coverage, and we're still checking every 30 seconds.
           </Text>
+          <View style={styles.mapBtn}>
+            <GhostButton
+              title="Flight details"
+              onPress={() => router.push({ pathname: '/flight', params: { cs: route.callsign } })}
+            />
+          </View>
+          {trackerLinks(route.callsign, route.callsignIata).map((l) => (
+            <View key={l.label} style={styles.mapBtn}>
+              <GhostButton title={`View on ${l.label}`} onPress={() => void Linking.openURL(l.url)} />
+            </View>
+          ))}
         </Card>
       ) : null}
 
@@ -190,6 +202,12 @@ function RealTracker() {
           <Text style={styles.updatedNote}>{updatedLabel(flight.fetchedAt)}</Text>
           <View style={styles.mapBtn}>
             <GhostButton title="View on map" onPress={() => void Linking.openURL(mapUrl(flight.latitude, flight.longitude))} />
+          </View>
+          <View style={styles.mapBtn}>
+            <GhostButton
+              title="Flight details"
+              onPress={() => router.push({ pathname: '/flight', params: { cs: flight.callsign } })}
+            />
           </View>
         </Card>
       ) : null}
