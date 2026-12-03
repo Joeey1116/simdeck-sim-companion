@@ -14,6 +14,18 @@ import type { TrackedFlight, VatsimFlight } from './types';
  * same-origin /api/track proxy on the app Worker; native calls it
  * directly. adsb.lol provides no route (origin/destination) data.
  *
+ * CALLSIGN FORMS — ADS-B broadcasts the ICAO callsign (ELY5), but
+ * people type the IATA flight number (LY05). fetchRealFlight tries
+ * the typed form plus spelling variants (leading zeros in/out) and
+ * IATA<->ICAO airline-code translations, so LY05 finds ELY5.
+ *
+ * ROUTE FALLBACK — adsbdb (community route database, CORS *):
+ *   GET https://api.adsbdb.com/v0/callsign/{ICAO_CALLSIGN}
+ * When a flight is not on the live network (e.g. mid-ocean, outside
+ * ground-receiver coverage — satellite ADS-B is paid data), the
+ * tracker can still show that the flight exists and the route it
+ * flies. No position is ever invented for it.
+ *
  * VATSIM — the network's official v3 data feed:
  *   GET https://data.vatsim.net/v3/vatsim-data.json  (~2 MB, all pilots)
  * Sends `Access-Control-Allow-Origin: *`, so web and native both fetch
@@ -53,13 +65,70 @@ export function normalizeCallsign(input: string): string {
   return input.trim().toUpperCase().replace(/\s+/g, '');
 }
 
+/** IATA -> ICAO airline codes for the carriers people most often track. */
+const IATA_TO_ICAO: Record<string, string> = {
+  LY: 'ELY', IZ: 'AIZ', DL: 'DAL', UA: 'UAL', AA: 'AAL', WN: 'SWA',
+  B6: 'JBU', AS: 'ASA', NK: 'NKS', F9: 'FFT', HA: 'HAL', AC: 'ACA',
+  WS: 'WJA', AM: 'AMX', AV: 'AVA', CM: 'CMP', LA: 'LAN', G3: 'GLO',
+  BA: 'BAW', VS: 'VIR', EI: 'EIN', LH: 'DLH', AF: 'AFR', KL: 'KLM',
+  IB: 'IBE', VY: 'VLG', FR: 'RYR', U2: 'EZY', W6: 'WZZ', LX: 'SWR',
+  OS: 'AUA', SN: 'BEL', TP: 'TAP', SK: 'SAS', AY: 'FIN', A3: 'AEE',
+  LO: 'LOT', TK: 'THY', PC: 'PGT', EK: 'UAE', EY: 'ETD', QR: 'QTR',
+  GF: 'GFA', SV: 'SVA', RJ: 'RJA', ME: 'MEA', KU: 'KAC', MS: 'MSR',
+  AT: 'RAM', ET: 'ETH', KQ: 'KQA', SA: 'SAA', QF: 'QFA', NZ: 'ANZ',
+  SQ: 'SIA', CX: 'CPA', NH: 'ANA', JL: 'JAL', KE: 'KAL', OZ: 'AAR',
+  CA: 'CCA', MU: 'CES', CZ: 'CSN', AI: 'AIC', '6E': 'IGO',
+};
+
+/**
+ * Every reasonable spelling of the typed callsign, most likely first:
+ * as typed, flight number without leading zeros, zero-padded to 3,
+ * and the same three with the airline code translated IATA<->ICAO.
+ * (LY05 -> LY05, LY5, LY005, ELY5, ELY005.)
+ */
+export function callsignCandidates(input: string): string[] {
+  const cs = normalizeCallsign(input);
+  const out: string[] = [];
+  const push = (s?: string) => {
+    if (s && !out.includes(s)) out.push(s);
+  };
+  push(cs);
+  // Parse prefix + flight number. The prefix must be tried as ICAO
+  // (3 letters) and as IATA (2 chars) separately — a single greedy
+  // pattern eats the flight number's leading zero into the prefix
+  // (LY05 -> prefix "LY0"), which breaks every variant.
+  const icao = cs.match(/^([A-Z]{3})(\d{1,4})([A-Z])?$/);
+  const iata = cs.match(/^([A-Z0-9]{2})(\d{1,4})([A-Z])?$/);
+  let parsed: RegExpMatchArray | null = null;
+  if (icao && !iata) parsed = icao;
+  else if (iata && IATA_TO_ICAO[iata[1]]) parsed = iata;
+  else if (icao) parsed = icao;
+  else if (iata) parsed = iata;
+  if (parsed) {
+    const prefix = parsed[1];
+    const bare = String(parseInt(parsed[2], 10));
+    const suffix = parsed[3] ?? '';
+    push(prefix + bare + suffix);
+    push(prefix + bare.padStart(3, '0') + suffix);
+    const icaoCode = IATA_TO_ICAO[prefix];
+    if (icaoCode) {
+      push(icaoCode + bare + suffix);
+      push(icaoCode + bare.padStart(3, '0') + suffix);
+    }
+    const iataCode = Object.keys(IATA_TO_ICAO).find((k) => IATA_TO_ICAO[k] === prefix);
+    if (iataCode) {
+      push(iataCode + bare + suffix);
+      push(iataCode + bare.padStart(3, '0') + suffix);
+    }
+  }
+  return out;
+}
+
 /* ------------------------------------------------------------------ */
 /* Real flights (ADS-B)                                                */
 /* ------------------------------------------------------------------ */
 
-export async function fetchRealFlight(callsignInput: string): Promise<TrackedFlight | null> {
-  const cs = normalizeCallsign(callsignInput);
-  if (!cs) throw new Error('Enter a flight number or callsign, e.g. DL415 or LY012.');
+async function fetchAdsbLol(cs: string): Promise<TrackedFlight | null> {
   let res: Response;
   try {
     res = await fetch(`${REAL_BASE}/${encodeURIComponent(cs)}`, {
@@ -97,6 +166,70 @@ export async function fetchRealFlight(callsignInput: string): Promise<TrackedFli
     squawk: str(a['squawk']),
     fetchedAt: Date.now(),
   };
+}
+
+export async function fetchRealFlight(callsignInput: string): Promise<TrackedFlight | null> {
+  const cs = normalizeCallsign(callsignInput);
+  if (!cs) throw new Error('Enter a flight number or callsign, e.g. DL415 or LY012.');
+  // Try every spelling (LY05 also tries ELY5) until one is airborne.
+  for (const candidate of callsignCandidates(cs)) {
+    const f = await fetchAdsbLol(candidate);
+    if (f) return f;
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Route fallback (adsbdb) — flight exists, but no live position       */
+/* ------------------------------------------------------------------ */
+
+export interface FlightRouteInfo {
+  callsign: string; // ICAO callsign, e.g. ELY5
+  airline?: string;
+  originIata?: string;
+  originName?: string; // city/airport label, e.g. "Tel Aviv"
+  destinationIata?: string;
+  destinationName?: string;
+}
+
+/**
+ * Look up the flight's route on adsbdb. Returns null when the flight
+ * number is unknown there too. Never carries a position — this only
+ * proves the flight exists and says where it flies.
+ */
+export async function fetchFlightRoute(callsignInput: string): Promise<FlightRouteInfo | null> {
+  const cs = normalizeCallsign(callsignInput);
+  if (!cs) return null;
+  // adsbdb only accepts ICAO callsigns — try those spellings first.
+  const candidates = callsignCandidates(cs).sort(
+    (a, b) => (/^[A-Z]{3}/.test(a) ? 0 : 1) - (/^[A-Z]{3}/.test(b) ? 0 : 1),
+  );
+  for (const candidate of candidates) {
+    let res: Response;
+    try {
+      res = await fetch(`https://api.adsbdb.com/v0/callsign/${encodeURIComponent(candidate)}`, {
+        headers: { Accept: 'application/json' },
+      });
+    } catch {
+      return null; // offline — the live lookup's error path already reported
+    }
+    if (!res.ok) continue;
+    const data = dict(await res.json());
+    const route = dict(dict(data['response'])['flightroute']);
+    if (!route || Object.keys(route).length === 0) continue;
+    const airline = dict(route['airline']);
+    const origin = dict(route['origin']);
+    const destination = dict(route['destination']);
+    return {
+      callsign: str(route['callsign_icao']) ?? str(route['callsign']) ?? candidate,
+      airline: str(airline['name']),
+      originIata: str(origin['iata_code']),
+      originName: str(origin['municipality']) ?? str(origin['name']),
+      destinationIata: str(destination['iata_code']),
+      destinationName: str(destination['municipality']) ?? str(destination['name']),
+    };
+  }
+  return null;
 }
 
 /* ------------------------------------------------------------------ */

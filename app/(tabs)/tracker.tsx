@@ -27,7 +27,14 @@ import {
   updateTrackedEntry,
 } from '../../src/lib/flightlog';
 import { fetchSimLinkState, normalizeBridgeAddress } from '../../src/lib/simlink';
-import { fetchRealFlight, fetchVatsimFlight, mapUrl, normalizeCallsign } from '../../src/lib/tracker';
+import {
+  fetchFlightRoute,
+  fetchRealFlight,
+  fetchVatsimFlight,
+  mapUrl,
+  normalizeCallsign,
+} from '../../src/lib/tracker';
+import type { FlightRouteInfo } from '../../src/lib/tracker';
 import type { SimLinkState, SimPhase, SimSession, TrackedFlight, VatsimFlight } from '../../src/lib/types';
 import { colors, fontSize, radius, spacing } from '../../src/theme';
 
@@ -59,7 +66,9 @@ function posText(lat: number, lon: number): string {
 function RealTracker() {
   const [input, setInput] = useState('');
   const [flight, setFlight] = useState<TrackedFlight | null>(null);
-  const [status, setStatus] = useState<'idle' | 'loading' | 'found' | 'notfound'>('idle');
+  const [route, setRoute] = useState<FlightRouteInfo | null>(null);
+  const routeRef = useRef<FlightRouteInfo | null>(null);
+  const [status, setStatus] = useState<'idle' | 'loading' | 'found' | 'route' | 'notfound'>('idle');
   const [error, setError] = useState<string | null>(null);
   const [tracking, setTracking] = useState<string | null>(null); // callsign being auto-refreshed
 
@@ -70,10 +79,21 @@ function RealTracker() {
         setFlight(f);
         setStatus('found');
         setError(null);
-      } else {
-        if (initial) setFlight(null);
+        routeRef.current = null;
+        setRoute(null);
+      } else if (initial) {
+        setFlight(null);
+        // Not on the live network — check whether the flight exists
+        // and what route it flies (e.g. mid-ocean, out of coverage).
+        const r = await fetchFlightRoute(cs).catch(() => null);
+        routeRef.current = r;
+        setRoute(r);
+        setStatus(r ? 'route' : 'notfound');
+      } else if (!routeRef.current) {
         setStatus('notfound');
       }
+      // A refresh miss while a route is on screen keeps the route —
+      // the flight may re-enter coverage on a later poll.
     } catch (e) {
       if (initial) setError(e instanceof Error ? e.message : 'Tracking failed.');
     }
@@ -124,6 +144,29 @@ function RealTracker() {
           title="Not airborne right now"
           body="That flight isn't showing on the live ADS-B network at the moment — it may not have departed yet, may already have landed, or may be outside receiver coverage. Nothing is faked: when it's airborne, it will appear here."
         />
+      ) : null}
+
+      {status === 'route' && route ? (
+        <Card>
+          <View style={styles.flightHeader}>
+            <Text style={styles.flightCallsign}>{route.callsign}</Text>
+            <Text style={styles.liveChip}>NO LIVE POSITION</Text>
+          </View>
+          {route.airline ? <DataRow label="Airline" value={route.airline} /> : null}
+          <DataRow
+            label="Route"
+            value={[route.originIata, route.originName, '→', route.destinationIata, route.destinationName]
+              .filter(Boolean)
+              .join(' ')}
+            accent
+          />
+          <Text style={styles.updatedNote}>
+            This flight is real, but it's not visible on the free ADS-B network right now —
+            over the ocean there are no ground receivers, and satellite tracking is paid data
+            we don't use. Nothing is faked: it will appear here live when it's back in
+            coverage, and we're still checking every 30 seconds.
+          </Text>
+        </Card>
       ) : null}
 
       {flight ? (
