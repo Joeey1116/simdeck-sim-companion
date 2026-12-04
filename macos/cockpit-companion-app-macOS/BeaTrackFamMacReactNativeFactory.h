@@ -5,6 +5,8 @@
 @class RCTReactNativeFactory;
 @protocol RCTReactNativeFactoryDelegate;
 
+NS_ASSUME_NONNULL_BEGIN
+
 /**
  Creates the macOS React Native factory (see the .mm file).
 
@@ -30,3 +32,5 @@
  cannot fail on it. Do NOT move the class declaration back here.
  */
 RCTReactNativeFactory *BeaTrackFamCreateMacReactNativeFactory(id<RCTReactNativeFactoryDelegate> delegate);
+
+NS_ASSUME_NONNULL_END
