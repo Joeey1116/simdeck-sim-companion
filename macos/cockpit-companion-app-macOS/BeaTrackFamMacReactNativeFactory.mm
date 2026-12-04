@@ -18,10 +18,16 @@
 #import <ExpoModulesCore/EXReactSchedulerDispatch.h>
 
 // The class declaration lives here, in the .mm — NOT in the .h. The .h
-// is imported by the bridging header, and this import does not resolve
-// in the SwiftDriver bridging-header scan (recording runs #4/#6); under
-// plain clang it resolves fine (recording run #4's .mm compiled).
-#import <React_RCTAppDelegate/RCTReactNativeFactory.h>
+// is imported by the bridging header, and a header-path import does not
+// resolve in the SwiftDriver bridging-header scan (recording runs
+// #4/#6). The module is the only working access path: this .mm uses
+// `@import React_RCTAppDelegate;`, which needs C++ modules enabled —
+// the macOS target sets `-fcxx-modules` in OTHER_CPLUSPLUSFLAGS
+// (Debug + Release). Do NOT switch this back to a header-path import:
+// `React_RCTAppDelegate/RCTReactNativeFactory.h` is not reachable by
+// any header search path in this build (recording run #9 proved it
+// fails in plain clang CompileC too).
+@import React_RCTAppDelegate;
 
 @interface BeaTrackFamMacReactNativeFactory : RCTReactNativeFactory
 @end

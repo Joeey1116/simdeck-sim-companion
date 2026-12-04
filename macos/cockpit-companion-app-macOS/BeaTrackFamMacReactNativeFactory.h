@@ -23,13 +23,14 @@ NS_ASSUME_NONNULL_BEGIN
  The class itself lives ONLY in the .mm file, and Swift only ever sees
  this function. That split is deliberate: the class header must import
  `RCTReactNativeFactory`, and that import does not resolve in the
- SwiftDriver bridging-header scan — `#import
- <React_RCTAppDelegate/RCTReactNativeFactory.h>` fails there (recording
- runs #4 and #6) and `@import React_RCTAppDelegate;` fails in the
- ObjC++ compile because C++ modules are disabled (recording run #7),
- even though the same header-path import compiles fine under clang.
- This header imports nothing but Foundation, so the bridging-header scan
- cannot fail on it. Do NOT move the class declaration back here.
+ SwiftDriver bridging-header scan — a header-path import fails there
+ (recording runs #4 and #6) and is not reachable by any header search
+ path in this build at all (recording run #9: plain clang CompileC of
+ the .mm fails on it too). The .mm reaches the class through the module
+ (`@import React_RCTAppDelegate;`, with `-fcxx-modules` enabled on the
+ macOS target). This header imports nothing but Foundation, so the
+ bridging-header scan cannot fail on it. Do NOT move the class
+ declaration back here.
  */
 RCTReactNativeFactory *BeaTrackFamCreateMacReactNativeFactory(id<RCTReactNativeFactoryDelegate> delegate);
 
