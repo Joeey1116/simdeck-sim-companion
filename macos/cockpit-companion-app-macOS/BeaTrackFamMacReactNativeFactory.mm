@@ -13,7 +13,16 @@
 #import "ExpoModulesCore-Swift.h"
 #endif
 
-#import <ReactCommon/RCTHost.h>
+// NOTE: do NOT `#import <ReactCommon/RCTHost.h>` here. Its include
+// graph reaches `<folly/dynamic.h>`, whose fmt definitions land in
+// this TU as strong symbols — recording run #14 failed the x86_64
+// link with 21 duplicate `fmt::v12` symbols between this .o and
+// libfmt.a (format.o). The `RCTHost` type, its `runtimeDelegate`
+// property and the `RCTHostRuntimeDelegate` protocol are already
+// visible through `@import React_RCTAppDelegate;` below (the module's
+// umbrella imports RCTHost.h), and a module import does not emit those
+// definitions into this TU — so the textual import is both
+// unnecessary and the thing that breaks the link. Do NOT re-add it.
 #import <react/renderer/runtimescheduler/RuntimeSchedulerBinding.h>
 
 // Do NOT `#import <ExpoModulesCore/EXReactSchedulerDispatch.h>`: its
