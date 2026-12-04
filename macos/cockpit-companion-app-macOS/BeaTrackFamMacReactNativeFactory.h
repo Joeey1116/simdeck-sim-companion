@@ -5,8 +5,6 @@
 @class RCTReactNativeFactory;
 @protocol RCTReactNativeFactoryDelegate;
 
-NS_ASSUME_NONNULL_BEGIN
-
 /**
  Creates the macOS React Native factory (see the .mm file).
 
@@ -32,6 +30,28 @@ NS_ASSUME_NONNULL_BEGIN
  bridging-header scan cannot fail on it. Do NOT move the class
  declaration back here.
  */
+
+NS_ASSUME_NONNULL_BEGIN
+
+// The function is DEFINED in a .mm file (ObjC++), so it must be
+// declared `extern "C"` here: without the guard the definition gets
+// C++-mangled linkage while Swift (via the bridging header, a C
+// context) expects the plain C symbol
+// `_BeaTrackFamCreateMacReactNativeFactory` — recording run #13
+// compiled clean, then failed the link with "Undefined symbols:
+// _BeaTrackFamCreateMacReactNativeFactory". This single declaration
+// (seen by both Swift and the .mm, which imports this header) makes
+// declaration and definition agree on C linkage. Do NOT remove the
+// guard, and do NOT declare the function a second time outside it
+// (conflicting language linkage is a compile error).
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 RCTReactNativeFactory *BeaTrackFamCreateMacReactNativeFactory(id<RCTReactNativeFactoryDelegate> delegate);
+
+#ifdef __cplusplus
+}
+#endif
 
 NS_ASSUME_NONNULL_END
