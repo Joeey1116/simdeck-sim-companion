@@ -17,6 +17,15 @@
 #import <react/renderer/runtimescheduler/RuntimeSchedulerBinding.h>
 #import <ExpoModulesCore/EXReactSchedulerDispatch.h>
 
+// The class declaration lives here, in the .mm — NOT in the .h. The .h
+// is imported by the bridging header, and this import does not resolve
+// in the SwiftDriver bridging-header scan (recording runs #4/#6); under
+// plain clang it resolves fine (recording run #4's .mm compiled).
+#import <React_RCTAppDelegate/RCTReactNativeFactory.h>
+
+@interface BeaTrackFamMacReactNativeFactory : RCTReactNativeFactory
+@end
+
 @interface BeaTrackFamMacReactNativeFactory () <RCTHostRuntimeDelegate>
 @end
 
@@ -83,3 +92,8 @@
 }
 
 @end
+
+RCTReactNativeFactory *BeaTrackFamCreateMacReactNativeFactory(id<RCTReactNativeFactoryDelegate> delegate)
+{
+  return [[BeaTrackFamMacReactNativeFactory alloc] initWithDelegate:delegate];
+}

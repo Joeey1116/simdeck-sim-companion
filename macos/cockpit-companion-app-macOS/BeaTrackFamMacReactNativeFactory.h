@@ -2,40 +2,31 @@
 
 #import <Foundation/Foundation.h>
 
-// The factory lives in the React_RCTAppDelegate module (Swift already
-// imports it as `React_RCTAppDelegate`). Import it as a module, NOT via
-// a header path: `#import <React_RCTAppDelegate/RCTReactNativeFactory.h>`
-// does not resolve in this build — the header is not symlinked under
-// Pods/Headers/Public/React-RCTAppDelegate/ (proven: recording runs #4
-// and #6 both died in the SwiftDriver bridging-header scan on the
-// fallback `#import <React/RCTReactNativeFactory.h>`, even with
-// -I Headers/Public/React-RCTAppDelegate and the module map passed in),
-// while the module itself loads fine (the modulemap is passed via
-// -fmodule-map-file). Do NOT reintroduce a __has_include header-path
-// fallback.
-@import React_RCTAppDelegate;
-
-NS_ASSUME_NONNULL_BEGIN
+@class RCTReactNativeFactory;
+@protocol RCTReactNativeFactoryDelegate;
 
 /**
- A `RCTReactNativeFactory` that also installs the Expo runtime on macOS.
+ Creates the macOS React Native factory (see the .mm file).
 
- The vanilla factory never assigns `RCTHost.runtimeDelegate`, so the
+ The factory subclass installs the Expo runtime at startup: the vanilla
+ `RCTReactNativeFactory` never assigns `RCTHost.runtimeDelegate`, so the
  callback that binds Expo's `EXAppContext` to the JS runtime never
  fires, `globalThis.expo` is never installed, and the JS bundle dies
- while it is being evaluated:
+ while it is being evaluated (`Unhandled JS Exception: [runtime not
+ ready]: TypeError: Cannot read property 'EventEmitter' of undefined`).
+ The app then sits on a blank white window. On iOS this wiring is done
+ by `ExpoReactNativeFactory`; this factory performs the macOS half of
+ the same job.
 
-   Unhandled JS Exception: [runtime not ready]:
-   TypeError: Cannot read property 'EventEmitter' of undefined
-
- (from `expo-modules-core`'s `EventEmitter.js`, which reads
- `globalThis.expo.EventEmitter` at module scope). The app then sits on
- a blank white window. On iOS this wiring is done by
- `ExpoReactNativeFactory`; this subclass performs the macOS half of
- the same job (see the .mm file). It is the ONLY reason this subclass
- exists — everything else is the stock factory behavior.
+ The class itself lives ONLY in the .mm file, and Swift only ever sees
+ this function. That split is deliberate: the class header must import
+ `RCTReactNativeFactory`, and that import does not resolve in the
+ SwiftDriver bridging-header scan — `#import
+ <React_RCTAppDelegate/RCTReactNativeFactory.h>` fails there (recording
+ runs #4 and #6) and `@import React_RCTAppDelegate;` fails in the
+ ObjC++ compile because C++ modules are disabled (recording run #7),
+ even though the same header-path import compiles fine under clang.
+ This header imports nothing but Foundation, so the bridging-header scan
+ cannot fail on it. Do NOT move the class declaration back here.
  */
-@interface BeaTrackFamMacReactNativeFactory : RCTReactNativeFactory
-@end
-
-NS_ASSUME_NONNULL_END
+RCTReactNativeFactory *BeaTrackFamCreateMacReactNativeFactory(id<RCTReactNativeFactoryDelegate> delegate);
