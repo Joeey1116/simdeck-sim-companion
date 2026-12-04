@@ -23,13 +23,21 @@ name: Record macOS app (App Review)
 # Every UI/recording step is continue-on-error for the same reason.
 #
 # CLICK GEOMETRY (adjust the *_X / *_Y variables in the drive step):
-# the window is placed at {60, 30} sized {1280, 820}. The macOS
-# layout (app/(tabs)/_layout.macos.tsx) is a 216px left sidebar:
-# paddingTop 28, brand "SimDeck" (17px text + 18px bottom padding),
-# then nav items with ~9px vertical padding around ~19px icons and a
-# 4px gap between items. First item (Home) center ≈
-# y = 30 + 28 + 35 + 16 ≈ 109; each next item ≈ 37px lower;
-# sidebar horizontal center x ≈ 60 + 108 = 168.
+# The runner's screen is only 1024x768 (measured from run #1's
+# screenshots), so the window is placed at {40, 30} sized {944, 700}
+# to fit on screen. The macOS layout
+# (app/(tabs)/_layout.macos.tsx) is a 216px left sidebar: title bar
+# ~28px, sidebar paddingTop 28, brand "SimDeck" (17px text + 18px
+# bottom padding), then nav items ~37px tall. First item (Home)
+# center ≈ y = 30 + 28 + 28 + 35 + 18 ≈ 139; each next item ≈ 37px
+# lower; sidebar horizontal center x ≈ 40 + 108 = 148.
+#
+# RUN #1 (Dec 4): the window opened but its content stayed BLANK
+# white in every still — the RN root never painted (or the JS
+# bundle failed to load). Run #2 therefore launches the binary
+# directly and captures its stdout/stderr, lists the .app's
+# Resources (is main.jsbundle embedded?), and waits longer before
+# the first screenshot.
 
 on:
   workflow_dispatch:
@@ -139,13 +147,25 @@ jobs:
           echo "Screen capture device index: '${SCREEN_DEV}'"
           echo "SCREEN_DEV=$SCREEN_DEV" >> "$GITHUB_ENV"
 
+      - name: Verify the JS bundle is embedded
+        continue-on-error: true
+        run: |
+          echo "App bundle contents (Resources):"
+          ls -la "$APP_PATH/Contents/Resources/" | head -30
+          find "$APP_PATH" -name 'main.jsbundle' -o -name '*.jsbundle' | head -5
+          echo "App binary:"
+          ls -la "$APP_PATH/Contents/MacOS/"
+
       - name: Launch the app, position the window, take the first screenshot
         continue-on-error: true
         run: |
-          echo "Launching $APP_PATH ..."
-          open -n "$APP_PATH"
+          echo "Launching $APP_PATH (binary directly, so its stdout/stderr is captured) ..."
+          "$APP_PATH/Contents/MacOS/$APP_NAME" \
+            > "$GITHUB_WORKSPACE/build/recording/app-run.log" 2>&1 &
+          APP_PID=$!
+          echo "App pid: $APP_PID (log: build/recording/app-run.log)"
           # Give the React Native bundle time to load and first paint.
-          sleep 15
+          sleep 20
           # Position + size the front window so the click geometry in
           # the drive step lines up. Errors are logged, never fatal:
           # if UI scripting is unavailable the stills will show it.
@@ -153,8 +173,8 @@ jobs:
           try
             tell application "System Events"
               tell (first process whose frontmost is true)
-                set position of window 1 to {60, 30}
-                set size of window 1 to {1280, 820}
+                set position of window 1 to {40, 30}
+                set size of window 1 to {944, 700}
               end tell
             end tell
           on error errMsg
@@ -163,6 +183,10 @@ jobs:
           OSA
           sleep 2
           screencapture -x "$GITHUB_WORKSPACE/build/recording/shots/01-launch-home.png" || true
+          sleep 15
+          screencapture -x "$GITHUB_WORKSPACE/build/recording/shots/01b-launch-home-later.png" || true
+          echo "--- app-run.log (first 40 lines) ---"
+          head -40 "$GITHUB_WORKSPACE/build/recording/app-run.log" || true
           ls -la "$GITHUB_WORKSPACE/build/recording/shots/"
 
       - name: Record the screen and drive the UI
@@ -173,20 +197,21 @@ jobs:
           LOG="$GITHUB_WORKSPACE/build/recording/ffmpeg.log"
 
           # --- Click geometry (see the header comment) -------------
-          SIDEBAR_X=168
-          Y_HOME=109
-          Y_BRIEF=146
-          Y_TRACK=183
-          Y_TOOLS=220
-          Y_SETTINGS=257
+          # Window at {40, 30} sized {944, 700} on a 1024x768 screen.
+          SIDEBAR_X=148
+          Y_HOME=139
+          Y_BRIEF=176
+          Y_TRACK=213
+          Y_TOOLS=250
+          Y_SETTINGS=287
           # First tool row/card inside Tools: content area starts at
-          # x = 60 + 216 = 276; first card estimated a bit in and
+          # x = 40 + 216 = 256; first card estimated a bit in and
           # below the screen's header area.
-          TOOL_X=500
-          TOOL_Y=210
+          TOOL_X=480
+          TOOL_Y=220
           # Back control (BackHeader) sits at the top-left of the
           # content area on tool screens.
-          BACK_X=316
+          BACK_X=296
           BACK_Y=96
           # ----------------------------------------------------------
 
