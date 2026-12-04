@@ -38,6 +38,19 @@ name: Record macOS app (App Review)
 # directly and captures its stdout/stderr, lists the .app's
 # Resources (is main.jsbundle embedded?), and waits longer before
 # the first screenshot.
+#
+# RUN #2 (Dec 4): STILL blank in every still, even at +35s, and the
+# app-run.log shows only "evaluateJavaScript() with JS bundle" — no
+# error, no crash, process alive. The window resize also never
+# applied (it targeted "first process whose frontmost is true" while
+# Finder was frontmost). The blank content may be a genuine startup
+# hang OR a runner rendering artifact (headless window server not
+# compositing the RN view). Run #3 therefore adds the decisive
+# probes: an Accessibility-tree dump (if AX sees buttons/text, the
+# app HAS rendered and only the screenshots are blank), a 5s
+# `sample` of the app process, and the Console log for the app —
+# all written into the artifact. Positioning now targets the app
+# process by name.
 
 on:
   workflow_dispatch:
@@ -150,11 +163,17 @@ jobs:
       - name: Verify the JS bundle is embedded
         continue-on-error: true
         run: |
-          echo "App bundle contents (Resources):"
-          ls -la "$APP_PATH/Contents/Resources/" | head -30
-          find "$APP_PATH" -name 'main.jsbundle' -o -name '*.jsbundle' | head -5
-          echo "App binary:"
-          ls -la "$APP_PATH/Contents/MacOS/"
+          LOG="$GITHUB_WORKSPACE/build/recording/bundle-check.log"
+          {
+            echo "App bundle contents (Resources):"
+            ls -la "$APP_PATH/Contents/Resources/" | head -30
+            echo "JS bundles found:"
+            find "$APP_PATH" -name 'main.jsbundle' -o -name '*.jsbundle' | head -5
+            echo "App binary:"
+            ls -la "$APP_PATH/Contents/MacOS/"
+            echo "Bundle size:"
+            du -h "$APP_PATH/Contents/Resources/main.jsbundle" 2>/dev/null || echo "(no main.jsbundle)"
+          } | tee "$LOG"
 
       - name: Launch the app, position the window, take the first screenshot
         continue-on-error: true
@@ -172,9 +191,10 @@ jobs:
           osascript <<OSA || true
           try
             tell application "System Events"
-              tell (first process whose frontmost is true)
+              tell process "$APP_NAME"
                 set position of window 1 to {40, 30}
                 set size of window 1 to {944, 700}
+                set frontmost to true
               end tell
             end tell
           on error errMsg
@@ -188,6 +208,39 @@ jobs:
           echo "--- app-run.log (first 40 lines) ---"
           head -40 "$GITHUB_WORKSPACE/build/recording/app-run.log" || true
           ls -la "$GITHUB_WORKSPACE/build/recording/shots/"
+
+      - name: Probe the app — Accessibility tree, sample, Console log
+        continue-on-error: true
+        run: |
+          REC="$GITHUB_WORKSPACE/build/recording"
+          APP_PID="$(pgrep -x "$APP_NAME" | head -1)"
+          echo "App pid: ${APP_PID:-not found}"
+          # 1) Accessibility tree: if AX sees buttons/text, the app
+          # HAS rendered and only the screenshots are blank.
+          osascript <<OSA > "$REC/ax-tree.txt" 2>&1 || true
+          try
+            tell application "System Events"
+              tell process "$APP_NAME"
+                return entire contents of window 1
+              end tell
+            end tell
+          on error errMsg
+            return "AX dump failed: " & errMsg
+          end try
+          OSA
+          echo "--- ax-tree.txt (first 30 lines) ---"
+          head -30 "$REC/ax-tree.txt" || true
+          # 2) 5-second sample of the app process.
+          if [ -n "$APP_PID" ]; then
+            sample "$APP_PID" 5 -file "$REC/sample.txt" || true
+            echo "--- sample.txt (top frames) ---"
+            grep -A3 -m1 "Call graph" "$REC/sample.txt" || head -20 "$REC/sample.txt" || true
+          fi
+          # 3) Console log for the app process, last 3 minutes.
+          log show --last 3m --predicate 'process == "cockpit-companion-app"' \
+            > "$REC/console-log.txt" 2>&1 || true
+          echo "--- console-log.txt (last 20 lines) ---"
+          tail -20 "$REC/console-log.txt" || true
 
       - name: Record the screen and drive the UI
         continue-on-error: true
