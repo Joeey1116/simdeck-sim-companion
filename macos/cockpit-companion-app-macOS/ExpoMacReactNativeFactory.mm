@@ -1,0 +1,85 @@
+// Copyright 2026-present Joseph Gabay. All rights reserved.
+
+#import "ExpoMacReactNativeFactory.h"
+
+#import <ExpoModulesCore/EXHostWrapper.h>
+
+// When using xcframeworks, the generated Swift
+// header is inside ExpoModulesCore module. Otherwise, it's available only
+// locally with double-quoted imports.
+#if __has_include(<ExpoModulesCore/ExpoModulesCore-Swift.h>)
+#import <ExpoModulesCore/ExpoModulesCore-Swift.h>
+#else
+#import "ExpoModulesCore-Swift.h"
+#endif
+
+#import <ReactCommon/RCTHost.h>
+#import <react/renderer/runtimescheduler/RuntimeSchedulerBinding.h>
+#import <ExpoModulesCore/EXReactSchedulerDispatch.h>
+
+@interface ExpoMacReactNativeFactory () <RCTHostRuntimeDelegate>
+@end
+
+@implementation ExpoMacReactNativeFactory {
+  EXAppContext *_appContext;
+}
+
+#pragma mark - RCTHostDelegate
+
+- (void)hostDidStart:(nonnull RCTHost *)host
+{
+  // `RCTHost` calls `hostDidStart:` synchronously right after creating
+  // its `RCTInstance`, before the instance loads the bundle and
+  // initializes the JS runtime — so assigning the runtime delegate
+  // here is early enough for `host:didInitializeRuntime:` to fire.
+  // (Expo's own `EXReactNativeFactory` does exactly this under
+  // TARGET_OS_OSX.) The factory is retained by the app delegate for
+  // the app's lifetime, which keeps the host's weak `runtimeDelegate`
+  // reference alive.
+  host.runtimeDelegate = self;
+  [super hostDidStart:host];
+}
+
+#pragma mark - RCTHostRuntimeDelegate
+
+// [JS thread]
+- (void)host:(nonnull RCTHost *)host didInitializeRuntime:(facebook::jsi::Runtime &)runtime
+{
+  // Mirrors `ExpoReactNativeFactory` (EXReactNativeFactory) on iOS.
+  // Bind this callback to the context it creates: the factory outlives
+  // any single `RCTHost`, so a reload can run this callback for the
+  // incoming host while the outgoing host's callback is still in
+  // flight on its own JS thread.
+  EXAppContext *appContext = [[EXAppContext alloc] init];
+  _appContext = appContext;
+
+  // Resolve the React runtime scheduler so ExpoModulesJSI can dispatch
+  // work onto the JS thread. Doing it here (rather than inside the
+  // xcframework) keeps React-runtimescheduler symbols out of the
+  // prebuilt ExpoModulesJSI.framework.
+  //
+  // The handle references the scheduler weakly, so dispatching after
+  // the React instance tore it down (e.g. on reload) drops the task
+  // instead of calling into freed memory. See `EXReactSchedulerDispatch.h`.
+  //
+  // If RN didn't install a RuntimeSchedulerBinding for some reason,
+  // pass nullptr for both. AppContext.setRuntime falls back to a
+  // synchronous no-op scheduler so the app still launches; modules
+  // that require async dispatch can gate on
+  // `JavaScriptRuntime.supportsAsyncScheduling`.
+  auto binding = facebook::react::RuntimeSchedulerBinding::getBinding(runtime);
+  auto scheduler = binding ? binding->getRuntimeScheduler() : nullptr;
+  void *schedulerHandle = expo::createReactSchedulerHandle(scheduler);
+
+  // `setRuntime` triggers `AppContext.prepareRuntime()`, which
+  // installs `globalThis.expo` (including `globalThis.expo.EventEmitter`)
+  // before the bundle is evaluated.
+  [appContext setRuntime:&runtime
+               scheduler:schedulerHandle
+                dispatch:schedulerHandle ? reinterpret_cast<const void *>(&expo::dispatchOnReactScheduler) : nullptr];
+  [appContext setHostWrapper:[[EXHostWrapper alloc] initWithHost:host]];
+
+  [appContext registerNativeModules];
+}
+
+@end
