@@ -15,7 +15,21 @@
 
 #import <ReactCommon/RCTHost.h>
 #import <react/renderer/runtimescheduler/RuntimeSchedulerBinding.h>
-#import <ExpoModulesCore/EXReactSchedulerDispatch.h>
+
+// Do NOT `#import <ExpoModulesCore/EXReactSchedulerDispatch.h>`: its
+// declarations are not visible from this target. The header lives in
+// the ExpoModulesCore module (pulled in via EXHostWrapper.h) but the
+// module's umbrella does not export it — recording run #12 failed with
+// "'createReactSchedulerHandle' must be declared before it is used"
+// plus the note "declaration here is not visible" pointing at the
+// header itself. Declare the two functions directly, with the exact
+// signatures from that header (expo-modules-core 58.2.0,
+// ios/JS/EXReactSchedulerDispatch.h); the definitions link from the
+// ExpoModulesCore pod.
+namespace expo {
+void *createReactSchedulerHandle(const std::shared_ptr<facebook::react::RuntimeScheduler> &scheduler);
+void dispatchOnReactScheduler(void *schedulerHandle, int priority, void (^callback)()) noexcept;
+} // namespace expo
 
 // The class declaration lives here, in the .mm — NOT in the .h. The .h
 // is imported by the bridging header, and a header-path import does not
@@ -48,11 +62,13 @@
   // initializes the JS runtime — so assigning the runtime delegate
   // here is early enough for `host:didInitializeRuntime:` to fire.
   // (Expo's own `EXReactNativeFactory` does exactly this under
-  // TARGET_OS_OSX.) The factory is retained by the app delegate for
-  // the app's lifetime, which keeps the host's weak `runtimeDelegate`
-  // reference alive.
+  // TARGET_OS_OSX — and it does NOT call super: the base
+  // `hostDidStart:` only forwards to the factory delegate, and the
+  // selector isn't even visible on `RCTReactNativeFactory`'s public
+  // interface, so a super call doesn't compile.) The factory is
+  // retained by the app delegate for the app's lifetime, which keeps
+  // the host's weak `runtimeDelegate` reference alive.
   host.runtimeDelegate = self;
-  [super hostDidStart:host];
 }
 
 #pragma mark - RCTHostRuntimeDelegate
@@ -75,8 +91,9 @@
   //
   // The handle references the scheduler weakly, so dispatching after
   // the React instance tore it down (e.g. on reload) drops the task
-  // instead of calling into freed memory. See `EXReactSchedulerDispatch.h`.
-  //
+  // instead of calling into freed memory. The two scheduler functions
+  // are forward-declared above (see the note there) — their signatures
+  // match `EXReactSchedulerDispatch.h` in expo-modules-core.
   // If RN didn't install a RuntimeSchedulerBinding for some reason,
   // pass nullptr for both. AppContext.setRuntime falls back to a
   // synchronous no-op scheduler so the app still launches; modules
