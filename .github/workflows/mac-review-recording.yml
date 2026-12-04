@@ -33,6 +33,15 @@ name: Record macOS app (App Review)
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version stamp override (blank = read from app.json). Use 4.0.0 to match the submitted Mac build.'
+        required: false
+        default: ''
+      build:
+        description: 'Build stamp override (blank = read from app.json). Use 4000 to match the submitted Mac build.'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -54,9 +63,13 @@ jobs:
         # stamped with these via MARKETING_VERSION /
         # CURRENT_PROJECT_VERSION overrides.
         run: |
-          echo "APP_VERSION=$(jq -r '.expo.version' app.json)" >> "$GITHUB_ENV"
-          echo "APP_BUILD=$(jq -r '.expo.ios.buildNumber' app.json)" >> "$GITHUB_ENV"
-          echo "Recording build will be stamped version $APP_VERSION ($APP_BUILD from app.json)."
+          APP_VERSION="${{ inputs.version }}"
+          APP_BUILD="${{ inputs.build }}"
+          if [ -z "$APP_VERSION" ]; then APP_VERSION="$(jq -r '.expo.version' app.json)"; fi
+          if [ -z "$APP_BUILD" ]; then APP_BUILD="$(jq -r '.expo.ios.buildNumber' app.json)"; fi
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+          echo "APP_BUILD=$APP_BUILD" >> "$GITHUB_ENV"
+          echo "Recording build will be stamped version $APP_VERSION ($APP_BUILD)."
 
       - name: Select the newest Xcode on the runner
         run: |
