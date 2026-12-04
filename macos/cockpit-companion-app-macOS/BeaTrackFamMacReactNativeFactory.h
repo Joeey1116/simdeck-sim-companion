@@ -2,11 +2,18 @@
 
 #import <Foundation/Foundation.h>
 
-#if __has_include(<React_RCTAppDelegate/RCTReactNativeFactory.h>)
-#import <React_RCTAppDelegate/RCTReactNativeFactory.h>
-#else
-#import <React/RCTReactNativeFactory.h>
-#endif
+// The factory lives in the React_RCTAppDelegate module (Swift already
+// imports it as `React_RCTAppDelegate`). Import it as a module, NOT via
+// a header path: `#import <React_RCTAppDelegate/RCTReactNativeFactory.h>`
+// does not resolve in this build — the header is not symlinked under
+// Pods/Headers/Public/React-RCTAppDelegate/ (proven: recording runs #4
+// and #6 both died in the SwiftDriver bridging-header scan on the
+// fallback `#import <React/RCTReactNativeFactory.h>`, even with
+// -I Headers/Public/React-RCTAppDelegate and the module map passed in),
+// while the module itself loads fine (the modulemap is passed via
+// -fmodule-map-file). Do NOT reintroduce a __has_include header-path
+// fallback.
+@import React_RCTAppDelegate;
 
 NS_ASSUME_NONNULL_BEGIN
 
