@@ -1,0 +1,272 @@
+name: Record macOS app (App Review)
+
+# MANUAL TRIGGER ONLY: this workflow never runs on its own.
+#
+# PURPOSE (Dec 4, 2026): Apple paused the SimDeck macOS 4.0.0 review
+# under Guideline 2.1 (Information Needed) and asked for a screen
+# recording of the Mac app in use, starting from launch and showing
+# the typical user flow. Joey's own Mac can't run the app (it tops
+# out at Monterey 12.7.6; the app needs macOS 14+), so this workflow
+# produces the recording on a runner instead:
+#
+#   1. Builds the Mac app UNSIGNED (CODE_SIGNING_ALLOWED=NO) — no
+#      archive, no signing identity, no App Store Connect secrets.
+#   2. Launches the .app, positions the window at a known spot.
+#   3. Records the screen with ffmpeg (avfoundation) while driving
+#      the sidebar UI (Home → Brief → Track → Tools → a tool →
+#      Settings → Home) with AppleScript clicks.
+#   4. Uploads the .mp4, numbered still screenshots, and the
+#      ffmpeg/device logs as one artifact.
+#
+# The stills exist so the click geometry can be verified (and fixed)
+# from the artifact even if a click misses or video capture fails.
+# Every UI/recording step is continue-on-error for the same reason.
+#
+# CLICK GEOMETRY (adjust the *_X / *_Y variables in the drive step):
+# the window is placed at {60, 30} sized {1280, 820}. The macOS
+# layout (app/(tabs)/_layout.macos.tsx) is a 216px left sidebar:
+# paddingTop 28, brand "SimDeck" (17px text + 18px bottom padding),
+# then nav items with ~9px vertical padding around ~19px icons and a
+# 4px gap between items. First item (Home) center ≈
+# y = 30 + 28 + 35 + 16 ≈ 109; each next item ≈ 37px lower;
+# sidebar horizontal center x ≈ 60 + 108 = 168.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  record-macos:
+    name: Build SimDeck macOS unsigned and record a walkthrough
+    runs-on: xcode-27
+    timeout-minutes: 90
+
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Read app version and build number from app.json
+        # Read-only, mirroring macos-build.yml: the build below is
+        # stamped with these via MARKETING_VERSION /
+        # CURRENT_PROJECT_VERSION overrides.
+        run: |
+          echo "APP_VERSION=$(jq -r '.expo.version' app.json)" >> "$GITHUB_ENV"
+          echo "APP_BUILD=$(jq -r '.expo.ios.buildNumber' app.json)" >> "$GITHUB_ENV"
+          echo "Recording build will be stamped version $APP_VERSION ($APP_BUILD from app.json)."
+
+      - name: Select the newest Xcode on the runner
+        run: |
+          XC="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)"
+          if [ -z "$XC" ]; then XC="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"; fi
+          echo "Using $XC"
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+
+      # --legacy-peer-deps: see the long note in macos-build.yml —
+      # react-native-macos@0.83.0's peer on react-native@0.83.10 vs
+      # the app's react-native@0.88 makes a strict npm ci die with
+      # ERESOLVE. Keep in sync with the other workflows.
+      - name: Install JS dependencies
+        run: npm ci --legacy-peer-deps
+        env:
+          EXPO_NO_TELEMETRY: '1'
+
+      - name: Install CocoaPods (macOS target)
+        working-directory: macos
+        run: pod install
+
+      - name: Build the Mac app (unsigned, no archive)
+        timeout-minutes: 50
+        run: |
+          xcodebuild build \
+            -workspace macos/cockpit-companion-app.xcworkspace \
+            -scheme cockpit-companion-app-macOS \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath "$GITHUB_WORKSPACE/build/dd" \
+            CODE_SIGNING_ALLOWED=NO \
+            MARKETING_VERSION="$APP_VERSION" \
+            CURRENT_PROJECT_VERSION="$APP_BUILD"
+          APP_PATH="$(find "$GITHUB_WORKSPACE/build/dd/Build/Products/Release" -maxdepth 1 -name '*.app' | head -1)"
+          if [ -z "$APP_PATH" ]; then
+            echo "::error::No .app found under build/dd/Build/Products/Release after the build."
+            ls -la "$GITHUB_WORKSPACE/build/dd/Build/Products/Release" || true
+            exit 1
+          fi
+          echo "Built app: $APP_PATH"
+          echo "APP_PATH=$APP_PATH" >> "$GITHUB_ENV"
+          echo "APP_NAME=$(basename "$APP_PATH" .app)" >> "$GITHUB_ENV"
+
+      - name: Check ffmpeg and list avfoundation devices
+        continue-on-error: true
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/build/recording/shots"
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            echo "ffmpeg not on PATH — installing via Homebrew..."
+            brew install ffmpeg || true
+          fi
+          ffmpeg -version 2>&1 | head -3 || true
+          # The device list is printed to stderr and ffmpeg exits
+          # non-zero for this invocation by design — never fail here.
+          ffmpeg -f avfoundation -list_devices true -i "" \
+            > "$GITHUB_WORKSPACE/build/recording/avfoundation-devices.log" 2>&1 || true
+          cat "$GITHUB_WORKSPACE/build/recording/avfoundation-devices.log"
+          SCREEN_DEV="$(sed -n 's/.*\[\([0-9][0-9]*\)\] Capture screen.*/\1/p' \
+            "$GITHUB_WORKSPACE/build/recording/avfoundation-devices.log" | head -1)"
+          echo "Screen capture device index: '${SCREEN_DEV}'"
+          echo "SCREEN_DEV=$SCREEN_DEV" >> "$GITHUB_ENV"
+
+      - name: Launch the app, position the window, take the first screenshot
+        continue-on-error: true
+        run: |
+          echo "Launching $APP_PATH ..."
+          open -n "$APP_PATH"
+          # Give the React Native bundle time to load and first paint.
+          sleep 15
+          # Position + size the front window so the click geometry in
+          # the drive step lines up. Errors are logged, never fatal:
+          # if UI scripting is unavailable the stills will show it.
+          osascript <<OSA || true
+          try
+            tell application "System Events"
+              tell (first process whose frontmost is true)
+                set position of window 1 to {60, 30}
+                set size of window 1 to {1280, 820}
+              end tell
+            end tell
+          on error errMsg
+            log "window positioning failed: " & errMsg
+          end try
+          OSA
+          sleep 2
+          screencapture -x "$GITHUB_WORKSPACE/build/recording/shots/01-launch-home.png" || true
+          ls -la "$GITHUB_WORKSPACE/build/recording/shots/"
+
+      - name: Record the screen and drive the UI
+        continue-on-error: true
+        run: |
+          SHOTS="$GITHUB_WORKSPACE/build/recording/shots"
+          OUT="$GITHUB_WORKSPACE/build/recording/review-recording.mp4"
+          LOG="$GITHUB_WORKSPACE/build/recording/ffmpeg.log"
+
+          # --- Click geometry (see the header comment) -------------
+          SIDEBAR_X=168
+          Y_HOME=109
+          Y_BRIEF=146
+          Y_TRACK=183
+          Y_TOOLS=220
+          Y_SETTINGS=257
+          # First tool row/card inside Tools: content area starts at
+          # x = 60 + 216 = 276; first card estimated a bit in and
+          # below the screen's header area.
+          TOOL_X=500
+          TOOL_Y=210
+          # Back control (BackHeader) sits at the top-left of the
+          # content area on tool screens.
+          BACK_X=316
+          BACK_Y=96
+          # ----------------------------------------------------------
+
+          click() {
+            # $1 = x, $2 = y, $3 = label — never fatal.
+            echo "Click: $3 at {$1, $2}"
+            osascript -e "tell application \"System Events\" to click at {$1, $2}" \
+              || echo "  (click failed for $3 — continuing)"
+          }
+          shot() {
+            screencapture -x "$SHOTS/$1" || echo "  (screencapture failed for $1)"
+          }
+
+          # Make sure the app is frontmost before clicking.
+          osascript -e "tell application \"$APP_NAME\" to activate" || true
+          sleep 1
+
+          # Start the recording (if a screen device was found). The
+          # -t cap is a safety net; the stop below ends it sooner.
+          FFMPEG_PID=""
+          if [ -n "$SCREEN_DEV" ]; then
+            ffmpeg -y -f avfoundation -framerate 25 -capture_cursor 1 \
+              -i "${SCREEN_DEV}:none" -t 110 \
+              -c:v libx264 -pix_fmt yuv420p "$OUT" > "$LOG" 2>&1 &
+            FFMPEG_PID=$!
+            echo "ffmpeg recording started (pid $FFMPEG_PID, device $SCREEN_DEV)"
+            sleep 3
+          else
+            echo "No screen capture device found — skipping video, stills only."
+          fi
+
+          click $SIDEBAR_X $Y_BRIEF "Brief"
+          sleep 4
+          shot "02-brief.png"
+
+          click $SIDEBAR_X $Y_TRACK "Track"
+          sleep 4
+          shot "03-track.png"
+
+          click $SIDEBAR_X $Y_TOOLS "Tools"
+          sleep 4
+          shot "04-tools.png"
+
+          click $TOOL_X $TOOL_Y "first tool in Tools"
+          sleep 3
+          shot "05-tool-detail.png"
+
+          click $BACK_X $BACK_Y "back from tool"
+          sleep 2
+
+          click $SIDEBAR_X $Y_SETTINGS "Settings"
+          sleep 3
+          shot "06-settings.png"
+
+          click $SIDEBAR_X $Y_HOME "Home"
+          sleep 3
+          shot "07-home-again.png"
+
+          # Stop the recording cleanly: SIGINT makes ffmpeg finalize
+          # the .mp4 trailer (same as pressing q). Fall back to TERM,
+          # then rely on the -t cap as the last resort.
+          if [ -n "$FFMPEG_PID" ]; then
+            kill -INT "$FFMPEG_PID" 2>/dev/null || true
+            for i in 1 2 3 4 5 6 7 8 9 10; do
+              kill -0 "$FFMPEG_PID" 2>/dev/null || break
+              sleep 1
+            done
+            kill -TERM "$FFMPEG_PID" 2>/dev/null || true
+            sleep 1
+            echo "Recording stopped."
+          fi
+          tail -5 "$LOG" || true
+
+      - name: Verify the recording
+        continue-on-error: true
+        run: |
+          OUT="$GITHUB_WORKSPACE/build/recording/review-recording.mp4"
+          if [ -f "$OUT" ]; then
+            ls -la "$OUT"
+            if command -v ffprobe >/dev/null 2>&1; then
+              ffprobe -v error -show_entries format=duration,size \
+                -of default=noprint_wrappers=1 "$OUT" || true
+            fi
+          else
+            echo "No review-recording.mp4 was produced — see ffmpeg.log in the artifact."
+          fi
+          ls -la "$GITHUB_WORKSPACE/build/recording/shots/" || true
+
+      - name: Upload recording, screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: SimDeck-macOS-${{ env.APP_VERSION }}-${{ env.APP_BUILD }}-review-recording
+          path: build/recording/
+          if-no-files-found: warn
+          retention-days: 30
