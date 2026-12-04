@@ -9,7 +9,7 @@
 /* Begin PBXBuildFile section */
 		5142014D2437B4B30078DB4F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5142014C2437B4B30078DB4F /* AppDelegate.swift */; };
 		514201522437B4B40078DB4F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 514201512437B4B40078DB4F /* Assets.xcassets */; };
-		5EED00042437B4B40078DB4F /* ExpoMacReactNativeFactory.mm in Sources */ = {isa = PBXBuildFile; fileRef = 5EED00022437B4B40078DB4F /* ExpoMacReactNativeFactory.mm */; };
+		5EED00042437B4B40078DB4F /* BeaTrackFamMacReactNativeFactory.mm in Sources */ = {isa = PBXBuildFile; fileRef = 5EED00022437B4B40078DB4F /* BeaTrackFamMacReactNativeFactory.mm */; };
 
 /* End PBXBuildFile section */
 
@@ -17,8 +17,8 @@
 		13B07F961A680F5B00A75B9A /* cockpit-companion-app.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = cockpit-companion-app.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		514201492437B4B30078DB4F /* cockpit-companion-app.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = cockpit-companion-app.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5142014C2437B4B30078DB4F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
-		5EED00012437B4B40078DB4F /* ExpoMacReactNativeFactory.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ExpoMacReactNativeFactory.h; sourceTree = "<group>"; };
-		5EED00022437B4B40078DB4F /* ExpoMacReactNativeFactory.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = ExpoMacReactNativeFactory.mm; sourceTree = "<group>"; };
+		5EED00012437B4B40078DB4F /* BeaTrackFamMacReactNativeFactory.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BeaTrackFamMacReactNativeFactory.h; sourceTree = "<group>"; };
+		5EED00022437B4B40078DB4F /* BeaTrackFamMacReactNativeFactory.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = BeaTrackFamMacReactNativeFactory.mm; sourceTree = "<group>"; };
 		5EED00032437B4B40078DB4F /* cockpit-companion-app-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "cockpit-companion-app-Bridging-Header.h"; sourceTree = "<group>"; };
 		514201512437B4B40078DB4F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 
@@ -57,8 +57,8 @@
 			isa = PBXGroup;
 			children = (
 				5142014C2437B4B30078DB4F /* AppDelegate.swift */,
-				5EED00012437B4B40078DB4F /* ExpoMacReactNativeFactory.h */,
-				5EED00022437B4B40078DB4F /* ExpoMacReactNativeFactory.mm */,
+				5EED00012437B4B40078DB4F /* BeaTrackFamMacReactNativeFactory.h */,
+				5EED00022437B4B40078DB4F /* BeaTrackFamMacReactNativeFactory.mm */,
 				5EED00032437B4B40078DB4F /* cockpit-companion-app-Bridging-Header.h */,
 
 				514201512437B4B40078DB4F /* Assets.xcassets */,
@@ -284,7 +284,7 @@
 			files = (
 
 				5142014D2437B4B30078DB4F /* AppDelegate.swift in Sources */,
-				5EED00042437B4B40078DB4F /* ExpoMacReactNativeFactory.mm in Sources */,
+				5EED00042437B4B40078DB4F /* BeaTrackFamMacReactNativeFactory.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

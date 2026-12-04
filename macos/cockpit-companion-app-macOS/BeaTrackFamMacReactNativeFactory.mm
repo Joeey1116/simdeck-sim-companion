@@ -1,6 +1,6 @@
 // Copyright 2026-present Joseph Gabay. All rights reserved.
 
-#import "ExpoMacReactNativeFactory.h"
+#import "BeaTrackFamMacReactNativeFactory.h"
 
 #import <ExpoModulesCore/EXHostWrapper.h>
 
@@ -17,10 +17,10 @@
 #import <react/renderer/runtimescheduler/RuntimeSchedulerBinding.h>
 #import <ExpoModulesCore/EXReactSchedulerDispatch.h>
 
-@interface ExpoMacReactNativeFactory () <RCTHostRuntimeDelegate>
+@interface BeaTrackFamMacReactNativeFactory () <RCTHostRuntimeDelegate>
 @end
 
-@implementation ExpoMacReactNativeFactory {
+@implementation BeaTrackFamMacReactNativeFactory {
   EXAppContext *_appContext;
 }
 

@@ -28,7 +28,7 @@ NS_ASSUME_NONNULL_BEGIN
  the same job (see the .mm file). It is the ONLY reason this subclass
  exists — everything else is the stock factory behavior.
  */
-@interface ExpoMacReactNativeFactory : RCTReactNativeFactory
+@interface BeaTrackFamMacReactNativeFactory : RCTReactNativeFactory
 @end
 
 NS_ASSUME_NONNULL_END

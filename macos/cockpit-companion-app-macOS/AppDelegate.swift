@@ -30,11 +30,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     // does not touch `self`, so this ordering is legal and behaves
     // identically.
     let delegate = ReactNativeDelegate()
-    // ExpoMacReactNativeFactory, NOT the vanilla RCTReactNativeFactory:
+    // BeaTrackFamMacReactNativeFactory, NOT the vanilla RCTReactNativeFactory:
     // the vanilla factory never installs the Expo runtime
     // (globalThis.expo), so the JS bundle dies at startup and the app
-    // sits on a blank white window. See ExpoMacReactNativeFactory.h.
-    let factory = ExpoMacReactNativeFactory(delegate: delegate)
+    // sits on a blank white window. See BeaTrackFamMacReactNativeFactory.h.
+    let factory = BeaTrackFamMacReactNativeFactory(delegate: delegate)
     delegate.dependencyProvider = RCTAppDependencyProvider()
 
     reactNativeDelegate = delegate

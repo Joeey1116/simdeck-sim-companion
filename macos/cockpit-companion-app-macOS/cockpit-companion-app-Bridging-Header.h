@@ -5,5 +5,5 @@
 
 // The macOS app delegate builds its React Native factory through this
 // subclass so the Expo runtime is installed at startup (without it the
-// app launches to a blank window — see ExpoMacReactNativeFactory.h).
-#import "ExpoMacReactNativeFactory.h"
+// app launches to a blank window — see BeaTrackFamMacReactNativeFactory.h).
+#import "BeaTrackFamMacReactNativeFactory.h"
