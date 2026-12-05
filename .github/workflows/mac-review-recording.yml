@@ -25,12 +25,22 @@ name: Record macOS app (App Review)
 # CLICK GEOMETRY (adjust the *_X / *_Y variables in the drive step):
 # The runner's screen is only 1024x768 (measured from run #1's
 # screenshots), so the window is placed at {40, 30} sized {944, 700}
-# to fit on screen. The macOS layout
-# (app/(tabs)/_layout.macos.tsx) is a 216px left sidebar: title bar
-# ~28px, sidebar paddingTop 28, brand "SimDeck" (17px text + 18px
-# bottom padding), then nav items ~37px tall. First item (Home)
-# center ≈ y = 30 + 28 + 28 + 35 + 18 ≈ 139; each next item ≈ 37px
-# lower; sidebar horizontal center x ≈ 40 + 108 = 148.
+# to fit on screen. The macOS layout (the MacSidebarLayout branch in
+# app/(tabs)/_layout.tsx) is a 216px left sidebar. Label centers
+# MEASURED from run #19's stills (pixel analysis, 1024x768): Home
+# 150, Brief 189, Track 228, Tools 267, Settings 307; sidebar
+# horizontal center x ≈ 40 + 108 = 148. (The original estimate was
+# 139/176/213/250/287 — 11–20px too high, compounding, because it
+# ignored the ~28px title bar; Settings 287 missed its item entirely
+# and hit the group. The Y values below are the measured ones.)
+#
+# CLICKS (run #19 lesson): the drive step uses `cliclick` (Homebrew),
+# which posts REAL mouse events — cursor moves, Pressable fires.
+# The old System Events `click at` returned the right AX elements
+# (UI element 2/3/4 = Brief/Track/Tools) yet navigation never
+# happened and no cursor appeared in the video, so its events were
+# not reaching the RN views. osascript remains as a fallback if
+# cliclick is missing.
 #
 # RUN #1 (Dec 4): the window opened but its content stayed BLANK
 # white in every still — the RN root never painted (or the JS
@@ -149,6 +159,11 @@ jobs:
             echo "ffmpeg not on PATH — installing via Homebrew..."
             brew install ffmpeg || true
           fi
+          if ! command -v cliclick >/dev/null 2>&1; then
+            echo "cliclick not on PATH — installing via Homebrew..."
+            brew install cliclick || true
+          fi
+          cliclick -h 2>&1 | head -2 || true
           ffmpeg -version 2>&1 | head -3 || true
           # The device list is printed to stderr and ffmpeg exits
           # non-zero for this invocation by design — never fail here.
@@ -251,12 +266,13 @@ jobs:
 
           # --- Click geometry (see the header comment) -------------
           # Window at {40, 30} sized {944, 700} on a 1024x768 screen.
+          # Y values MEASURED from run #19's stills (label centers).
           SIDEBAR_X=148
-          Y_HOME=139
-          Y_BRIEF=176
-          Y_TRACK=213
-          Y_TOOLS=250
-          Y_SETTINGS=287
+          Y_HOME=150
+          Y_BRIEF=189
+          Y_TRACK=228
+          Y_TOOLS=267
+          Y_SETTINGS=307
           # First tool row/card inside Tools: content area starts at
           # x = 40 + 216 = 256; first card estimated a bit in and
           # below the screen's header area.
@@ -270,9 +286,19 @@ jobs:
 
           click() {
             # $1 = x, $2 = y, $3 = label — never fatal.
+            # cliclick posts a REAL mouse event (cursor moves, the
+            # RN Pressable fires). System Events `click at` did NOT
+            # drive the UI in run #19 (right AX element returned, no
+            # navigation, no cursor in the video), so it is only a
+            # fallback if cliclick is missing.
             echo "Click: $3 at {$1, $2}"
-            osascript -e "tell application \"System Events\" to click at {$1, $2}" \
-              || echo "  (click failed for $3 — continuing)"
+            if command -v cliclick >/dev/null 2>&1; then
+              cliclick "c:$1,$2" \
+                || echo "  (cliclick failed for $3 — continuing)"
+            else
+              osascript -e "tell application \"System Events\" to click at {$1, $2}" \
+                || echo "  (click failed for $3 — continuing)"
+            fi
           }
           shot() {
             screencapture -x "$SHOTS/$1" || echo "  (screencapture failed for $1)"
