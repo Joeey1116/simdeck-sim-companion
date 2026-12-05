@@ -2,21 +2,35 @@
 
 #import "BeaTrackFamMacReactNativeFactory.h"
 
-// NOTE: do NOT textually import ANY ExpoModulesCore header here —
-// not EXHostWrapper.h, not the generated ExpoModulesCore-Swift.h.
-// EXHostWrapper.h imports <ReactCommon/RCTHost.h> (under
-// __cplusplus), whose graph reaches <folly/dynamic.h>; the fmt
-// definitions in that graph land in this TU as strong symbols, and
-// recording runs #14/#15 failed the link with 21 duplicate
-// `fmt::v12` symbols between this .o and libfmt.a (format.o).
-// Dropping only the direct RCTHost.h import (9c813ad) changed
-// nothing — EXHostWrapper.h re-imports it. The declarations this
-// file needs are forward-declared below instead (categories on
-// EXAppContext / EXHostWrapper); the RCTHost types come from
-// `@import React_RCTAppDelegate;` below, and a module import does
-// not emit those definitions into this TU. Do NOT re-add a textual
-// ExpoModulesCore import (and do NOT re-add a textual RCTHost.h
-// import either — same reason).
+// NOTE: do NOT textually import <ExpoModulesCore/EXHostWrapper.h>
+// here. It imports <ReactCommon/RCTHost.h> (under __cplusplus),
+// whose graph reaches <folly/dynamic.h>; the fmt definitions in
+// that graph land in this TU as strong symbols, and recording runs
+// #14/#15 failed the link with 21 duplicate `fmt::v12` symbols
+// between this .o and libfmt.a (format.o). Dropping only the direct
+// RCTHost.h import (9c813ad) changed nothing — EXHostWrapper.h
+// re-imports it. EXHostWrapper's interface instead comes from
+// `@import ExpoModulesCore;` below (a module import does not emit
+// those definitions into this TU). The generated
+// ExpoModulesCore-Swift.h IS imported textually — it only
+// forward-declares ObjC types, it does not import RCTHost.h — and
+// it is the only place EXAppContext (a Swift class) is declared.
+// (ba62766 tried forward-declaring both classes + categories
+// instead: that does NOT compile — Clang forbids defining a
+// category on a forward-declared class and forbids sending messages
+// to one. Recording run #16 proved it.) Do NOT re-add a textual
+// EXHostWrapper.h or RCTHost.h import.
+@import ExpoModulesCore;
+
+// When using xcframeworks, the generated Swift
+// header is inside ExpoModulesCore module. Otherwise, it's available only
+// locally with double-quoted imports.
+#if __has_include(<ExpoModulesCore/ExpoModulesCore-Swift.h>)
+#import <ExpoModulesCore/ExpoModulesCore-Swift.h>
+#else
+#import "ExpoModulesCore-Swift.h"
+#endif
+
 #import <react/renderer/runtimescheduler/RuntimeSchedulerBinding.h>
 
 // Do NOT `#import <ExpoModulesCore/EXReactSchedulerDispatch.h>`: its
@@ -44,26 +58,6 @@ void dispatchOnReactScheduler(void *schedulerHandle, int priority, void (^callba
 // any header search path in this build (recording run #9 proved it
 // fails in plain clang CompileC too).
 @import React_RCTAppDelegate;
-
-// Forward declarations for the Expo types this file touches. Their
-// full interfaces live in headers this TU must not textually import
-// (see the NOTE above), so declare just the methods used, with the
-// exact signatures from the sources (expo-modules-core 58.2.0:
-// EXHostWrapper.h for initWithHost:; AppContext.swift for the
-// EXAppContext methods). These categories are the ONLY declarations
-// of these methods in this TU — do NOT also import the headers.
-@class EXAppContext;
-@class EXHostWrapper;
-
-@interface EXAppContext (BeaTrackFamMacRuntime)
-- (void)setRuntime:(void *)runtimePointer scheduler:(void *)scheduler dispatch:(const void *)dispatch;
-- (void)setHostWrapper:(EXHostWrapper *)wrapper;
-- (void)registerNativeModules;
-@end
-
-@interface EXHostWrapper (BeaTrackFamMacInit)
-- (instancetype)initWithHost:(RCTHost *)host;
-@end
 
 @interface BeaTrackFamMacReactNativeFactory : RCTReactNativeFactory
 @end
