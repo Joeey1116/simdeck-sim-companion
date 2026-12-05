@@ -280,8 +280,13 @@ jobs:
           TOOL_Y=220
           # Back control (BackHeader) sits at the top-left of the
           # content area on tool screens.
-          BACK_X=296
-          BACK_Y=96
+          # Tool pages are FULL-WIDTH (no sidebar) with a "‹ Tools"
+          # back link at top-left — measured center (79, 93) from
+          # run #20's still 05. The old (296, 96) landed on empty
+          # space, so the back/Settings/Home clicks all missed and
+          # the Settings click instead pressed "Fetch weather".
+          BACK_X=79
+          BACK_Y=93
           # ----------------------------------------------------------
 
           click() {
