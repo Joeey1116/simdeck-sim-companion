@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Tabs } from 'expo-router';
+import { Slot, Tabs, usePathname, useRouter } from 'expo-router';
 import { NativeTabs, type MaterialIcon, type SFSymbolIcon } from 'expo-router/unstable-native-tabs';
 import React from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
@@ -30,6 +30,15 @@ import { colors } from '../../src/theme';
  *    background extends all the way down: the safe-area inset is
  *    INTERNAL padding (paddingBottom), never a margin that lifts the
  *    bar off the edge and leaves a black strip under it.
+ *
+ * macOS: NativeTabs has no macOS renderer either, so the desktop window
+ * gets a plain left SIDEBAR (MacSidebarLayout below) instead of a tab
+ * bar. It lives HERE, behind a Platform.OS branch — NOT in a
+ * _layout.macos.tsx file: expo-router's VALID_PLATFORMS is only
+ * android/ios/native/web, so 'macos' is never recognised as a platform
+ * extension and a .macos route file collides with this one (this file
+ * wins, NativeTabs renders, and the app shows "You are using NativeTabs
+ * on an unsupported platform"). Recording run #18 proved it.
  */
 
 const TAB_ACTIVE = colors.amber;
@@ -164,9 +173,124 @@ function WebTabsLayout() {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* macOS sidebar (no NativeTabs on macOS — see the header comment)     */
+/* ------------------------------------------------------------------ */
+
+interface MacTabDef {
+  href: string;
+  match: (pathname: string) => boolean;
+  label: string;
+  ion: { focused: keyof typeof Ionicons.glyphMap; outline: keyof typeof Ionicons.glyphMap };
+}
+
+const MAC_TABS: MacTabDef[] = [
+  {
+    href: '/(tabs)',
+    match: (p) => p === '/' || p === '/index',
+    label: 'Home',
+    ion: { focused: 'home', outline: 'home-outline' },
+  },
+  {
+    href: '/(tabs)/brief',
+    match: (p) => p.startsWith('/brief'),
+    label: 'Brief',
+    ion: { focused: 'document-text', outline: 'document-text-outline' },
+  },
+  {
+    href: '/(tabs)/tracker',
+    match: (p) => p.startsWith('/tracker'),
+    label: 'Track',
+    ion: { focused: 'locate', outline: 'locate-outline' },
+  },
+  {
+    href: '/(tabs)/tools',
+    match: (p) => p.startsWith('/tools'),
+    label: 'Tools',
+    ion: { focused: 'grid', outline: 'grid-outline' },
+  },
+  {
+    href: '/(tabs)/settings',
+    match: (p) => p.startsWith('/settings'),
+    label: 'Settings',
+    ion: { focused: 'settings', outline: 'settings-outline' },
+  },
+];
+
+function MacSidebarLayout() {
+  const router = useRouter();
+  const pathname = usePathname();
+
+  return (
+    <View style={macStyles.root}>
+      <View style={macStyles.sidebar}>
+        <Text style={macStyles.brand}>SimDeck</Text>
+        {MAC_TABS.map((tab) => {
+          const focused = tab.match(pathname);
+          return (
+            <Pressable
+              key={tab.href}
+              onPress={() => router.navigate(tab.href as never)}
+              style={[macStyles.item, focused && macStyles.itemActive]}>
+              <Ionicons
+                name={focused ? tab.ion.focused : tab.ion.outline}
+                size={19}
+                color={focused ? colors.amber : colors.textDim}
+              />
+              <Text style={[macStyles.label, focused && macStyles.labelActive]}>{tab.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <View style={macStyles.content}>
+        <Slot />
+      </View>
+    </View>
+  );
+}
+
+const macStyles = StyleSheet.create({
+  root: { flex: 1, flexDirection: 'row', backgroundColor: colors.bg },
+  sidebar: {
+    width: 216,
+    backgroundColor: colors.bgRaised,
+    borderRightColor: colors.cardBorder,
+    borderRightWidth: 1,
+    paddingTop: 28,
+    paddingHorizontal: 12,
+    gap: 4,
+  },
+  brand: {
+    color: colors.text,
+    fontSize: 17,
+    fontWeight: '700',
+    paddingHorizontal: 10,
+    paddingBottom: 18,
+  },
+  item: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    borderRadius: 9,
+  },
+  itemActive: { backgroundColor: colors.card },
+  label: { color: colors.textDim, fontSize: 14, fontWeight: '500' },
+  labelActive: { color: colors.amber, fontWeight: '700' },
+  content: { flex: 1, backgroundColor: colors.bg },
+});
+
 export default function TabsLayout() {
   if (Platform.OS === 'web') {
     return <WebTabsLayout />;
+  }
+  // macOS: no NativeTabs renderer — the desktop window gets the left
+  // sidebar above. (Do NOT move this into a _layout.macos.tsx file:
+  // expo-router does not recognise 'macos' as a platform extension,
+  // so that file collides with this one and NativeTabs wins.)
+  if (Platform.OS === 'macos') {
+    return <MacSidebarLayout />;
   }
   // tvOS rollout (Nov 27, 2026, replicating the Flight Journal pilot):
   // NativeTabs (Liquid Glass UITabBar) is not the tvOS navigation model
@@ -175,8 +299,7 @@ export default function TabsLayout() {
   // react-native-tvos fork makes focusable with native focus events, so
   // the same five tabs (Home/Brief/Track/Tools/Settings) render and are
   // reachable by remote. iOS/Android never take this branch
-  // (Platform.isTV is false there); the .macos layout variant is a
-  // separate file and is untouched.
+  // (Platform.isTV is false there).
   if ((Platform as unknown as { isTV?: boolean }).isTV) {
     return <WebTabsLayout />;
   }
