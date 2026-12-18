@@ -1,3 +1,4 @@
+import { CATEGORY_PERF, type AircraftType } from '../data/aircraft';
 import type { Airport } from '../data/airports';
 import { haversineNm } from './routefinder';
 
@@ -61,4 +62,11 @@ export function planText(from: Airport, to: Airport, profile: AircraftProfile, r
     `Est. fuel (incl. 45 min reserve): ${r.fuelKg.toLocaleString()} kg`,
     'Planned with SimDeck — estimates only, check your SimBrief OFP.',
   ].join('\n');
+}
+
+export function profileForAircraft(a: AircraftType): AircraftProfile {
+  const known = AIRCRAFT_PROFILES.find((p) => p.label.startsWith(a.code));
+  if (known) return known;
+  const perf = CATEGORY_PERF[a.category];
+  return { id: a.code, label: `${a.code} ${a.name}`, cruiseKt: perf.cruiseKt, fuelKgPerHour: perf.fuelKgPerHour };
 }

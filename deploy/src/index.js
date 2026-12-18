@@ -15,6 +15,7 @@ const WX_PREFIX = '/api/wx';
 const WX_UPSTREAM = 'https://aviationweather.gov/api/data';
 const TRACK_PREFIX = '/api/track/';
 const ADSB_UPSTREAM = 'https://api.adsb.lol/v2/callsign';
+const ADSB_FALLBACK = 'https://opendata.adsb.fi/api/v2/callsign';
 const FINDER_PREFIX = '/api/finder/';
 const ADSBDB_UPSTREAM = 'https://api.adsbdb.com/v0/callsign';
 const UA = 'simdeck/1.0 (flight-sim companion)';
@@ -90,6 +91,17 @@ async function handleTrack(request, url) {
     body = await resp.text();
     if (resp.status !== 429 && resp.status !== 503) break;
   }
+  if (resp.status === 429 || resp.status === 503) {
+    // No rate-limit wall for users (Joey Dec 18): fall back to the
+    // adsb.fi community mirror (same schema) before giving up.
+    const fb = await fetch(`${ADSB_FALLBACK}/${cs}`, {
+      headers: { Accept: 'application/json', 'User-Agent': UA },
+    }).catch(() => null);
+    if (fb && fb.ok) {
+      resp = fb;
+      body = await fb.text();
+    }
+  }
   if (resp.ok) {
     // ADS-B positions move fast; a 30 s edge cache matches the app's
     // refresh cadence and smooths the community API's rate limits.
@@ -138,6 +150,16 @@ async function proxyCachedJson(upstream, cacheSeconds) {
     });
     body = await resp.text();
     if (resp.status !== 429 && resp.status !== 503) break;
+  }
+  if ((resp.status === 429 || resp.status === 503) && upstream.includes('api.adsb.lol')) {
+    const fbUrl = upstream.replace('https://api.adsb.lol/v2', 'https://opendata.adsb.fi/api/v2');
+    const fb = await fetch(fbUrl, {
+      headers: { Accept: 'application/json', 'User-Agent': UA },
+    }).catch(() => null);
+    if (fb && fb.ok) {
+      resp = fb;
+      body = await fb.text();
+    }
   }
   if (resp.ok) {
     await cache.put(

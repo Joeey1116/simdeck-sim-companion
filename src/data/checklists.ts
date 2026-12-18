@@ -2306,3 +2306,43 @@ export function checklistIdForIcao(code: string | undefined): string | undefined
   const id = ICAO_TO_CHECKLIST[code.trim().toUpperCase()];
   return id && CHECKLISTS.some((a) => a.id === id) ? id : undefined;
 }
+
+/**
+ * Generic by-category checklist for the hundreds of types without a
+ * bespoke checklist (Joey Dec 18, 2026: SimBrief-broad selection).
+ * Labeled honestly in the UI as generic — never presented as the
+ * manufacturer's checklist.
+ */
+export function genericChecklist(code: string, name: string, category: string): AircraftChecklists {
+  const jet = category === 'airliner' || category === 'regional' || category === 'bizjet' || category === 'cargo' || category === 'military';
+  const heli = category === 'heli';
+  const phases: ChecklistPhase[] = heli
+    ? [
+        { name: 'Before Start', items: ['Preflight inspection — Complete', 'Fuel — Check quantity', 'Seat belts / harnesses — Secure', 'Rotor brake — As required', 'Avionics — Off'] },
+        { name: 'Start & Run-Up', items: ['Engine start — Per POH', 'Rotor RPM — Green', 'Gauges — Green', 'Controls — Free and correct', 'Hover check — Stable'] },
+        { name: 'Takeoff & Cruise', items: ['Transponder — ALT', 'Lights — As required', 'Engine instruments — Monitor'] },
+        { name: 'Landing & Shutdown', items: ['Approach — Stable', 'Touchdown — Gentle', 'Rotor brake — As required', 'Engine shutdown — Per POH', 'Flight time — Logged'] },
+      ]
+    : jet
+      ? [
+          { name: 'Before Start', items: ['Parking brake — Set', 'Fuel — Check quantity', 'Flight plan / FMC — Loaded', 'Takeoff speeds — Set', 'Seat belts sign — On', 'Doors — Closed and armed'] },
+          { name: 'Engine Start & Taxi', items: ['Beacon — On', 'Engines — Start per procedure', 'APU — As required', 'Flaps — Takeoff setting', 'Flight controls — Check', 'Taxi clearance — Received'] },
+          { name: 'Takeoff & Climb', items: ['Transponder — TA/RA', 'Landing lights — On', 'Cabin — Secure', 'Gear — Up (positive rate)', 'Flaps — Retract on schedule'] },
+          { name: 'Cruise & Descent', items: ['Altimeters — Set', 'Fuel — Monitor', 'Approach briefing — Complete', 'Landing speeds — Set'] },
+          { name: 'Landing & Shutdown', items: ['Gear — Down, 3 green', 'Flaps — Landing', 'Spoilers — Armed', 'After landing — Flaps up, lights as required', 'Parking brake — Set', 'Engines — Shutdown', 'Flight time — Logged'] },
+        ]
+      : [
+          { name: 'Before Start', items: ['Preflight inspection — Complete', 'Fuel — Check quantity and selector', 'Seat belts — Secure', 'Avionics — Off', 'Mixture — Rich', 'Primer — As required'] },
+          { name: 'Start & Taxi', items: ['Engine start — Per POH', 'Oil pressure — Green', 'Avionics — On', 'ATIS / clearance — Received', 'Taxi — Brakes checked'] },
+          { name: 'Run-Up & Takeoff', items: ['Run-up — Complete', 'Flaps — Takeoff setting', 'Transponder — ALT', 'Lights — On', 'Takeoff clearance — Received'] },
+          { name: 'Cruise & Descent', items: ['Mixture — Lean as required', 'Fuel — Monitor / switch tanks', 'Altimeter — Set', 'Landing briefing — Complete'] },
+          { name: 'Landing & Shutdown', items: ['Gear — Down (if retractable)', 'Flaps — Landing', 'Mixture — Lean / cutoff on shutdown', 'Avionics — Off', 'Flight time — Logged'] },
+        ];
+  return {
+    id: `generic-${code.toLowerCase()}`,
+    name: `${name} (generic ${category} checklist)`,
+    shortName: code,
+    group: jet ? 'Airliners' : 'General Aviation',
+    phases,
+  };
+}

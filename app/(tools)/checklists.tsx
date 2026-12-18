@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
+import { AircraftPicker } from '../../src/components/AircraftPicker';
+import { aircraftByCode } from '../../src/data/aircraft';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   Card,
   GhostButton,
@@ -10,10 +12,9 @@ import {
 } from '../../src/components/ui';
 import { useApp } from '../../src/context/AppContext';
 import {
-  CHECKLIST_GROUPS,
-  CHECKLISTS,
   checklistIdForIcao,
   checklistsById,
+  genericChecklist,
 } from '../../src/data/checklists';
 import { getJSON, Keys, setJSON } from '../../src/lib/storage';
 import { colors, fontSize, radius, spacing } from '../../src/theme';
@@ -23,11 +24,10 @@ type ChecklistState = Record<string, Record<string, boolean[]>>;
 
 export default function ChecklistsScreen() {
   const { settings, briefing } = useApp();
-  const [aircraftId, setAircraftId] = useState(settings.defaultAircraftId);
+  const [selectedCode, setSelectedCode] = useState(settings.defaultAircraftId);
   const [state, setState] = useState<ChecklistState>({});
   const [loaded, setLoaded] = useState(false);
   const [openPhase, setOpenPhase] = useState<string | null>(null);
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [lastBriefingFetch, setLastBriefingFetch] = useState(0);
 
   // SimBrief tie-in: when a NEW briefing is fetched, preselect the
@@ -36,9 +36,8 @@ export default function ChecklistsScreen() {
   // the picker; a manual pick is never overridden by the same fetch.
   if (briefing && briefing.fetchedAt !== lastBriefingFetch) {
     setLastBriefingFetch(briefing.fetchedAt);
-    const match = checklistIdForIcao(briefing.aircraftType);
-    if (match && match !== aircraftId) {
-      setAircraftId(match);
+    if (briefing.aircraftType && briefing.aircraftType !== selectedCode) {
+      setSelectedCode(briefing.aircraftType.toUpperCase());
       setOpenPhase(null);
     }
   }
@@ -55,7 +54,13 @@ export default function ChecklistsScreen() {
     if (loaded) void setJSON(Keys.checklists, state);
   }, [state, loaded]);
 
-  const aircraft = useMemo(() => checklistsById(aircraftId), [aircraftId]);
+  const bespokeId = checklistIdForIcao(selectedCode);
+  const aircraft = useMemo(() => {
+    if (bespokeId) return checklistsById(bespokeId);
+    const t = aircraftByCode(selectedCode);
+    return genericChecklist(selectedCode, t?.name ?? selectedCode, t?.category ?? 'ga');
+  }, [bespokeId, selectedCode]);
+  const aircraftId = aircraft.id;
   const checkedFor = (phaseName: string, count: number): boolean[] => {
     const arr = state[aircraftId]?.[phaseName];
     if (arr && arr.length === count) return arr;
@@ -94,55 +99,20 @@ export default function ChecklistsScreen() {
       <BackHeader />
       <ScreenTitle title="Checklists" subtitle="Normal checklists for sim use — progress is saved" />
 
-      <Pressable
-        style={({ pressed }) => [styles.pickerBtn, pressed && styles.pickerPressed]}
-        onPress={() => setPickerOpen(true)}>
-        <View style={styles.pickerTextWrap}>
-          <Text style={styles.pickerLabel}>AIRCRAFT</Text>
-          <Text style={styles.pickerValue}>
-            {aircraft.name} · {aircraft.shortName}
-          </Text>
-        </View>
-        <Ionicons name="chevron-down" size={20} color={colors.amber} />
-      </Pressable>
-
-      <Modal
-        visible={pickerOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPickerOpen(false)}>
-        <Pressable style={styles.modalBackdrop} onPress={() => setPickerOpen(false)}>
-          <Pressable style={styles.modalCard} onPress={() => {}}>
-            <Text style={styles.modalTitle}>Choose aircraft</Text>
-            <ScrollView style={styles.modalScroll}>
-              {CHECKLIST_GROUPS.map((group) => (
-                <View key={group}>
-                  <Text style={styles.groupLabel}>{group}</Text>
-                  {CHECKLISTS.filter((a) => a.group === group).map((a) => {
-                    const active = a.id === aircraftId;
-                    return (
-                      <Pressable
-                        key={a.id}
-                        style={[styles.acRow, active && styles.acRowActive]}
-                        onPress={() => {
-                          setAircraftId(a.id);
-                          setOpenPhase(null);
-                          setPickerOpen(false);
-                        }}>
-                        <Text style={[styles.acName, active && styles.acNameActive]}>{a.name}</Text>
-                        <Text style={[styles.acCode, active && styles.acCodeActive]}>{a.shortName}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              ))}
-            </ScrollView>
-            <View style={styles.modalClose}>
-              <GhostButton title="Close" onPress={() => setPickerOpen(false)} />
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
+      <Card>
+        <AircraftPicker
+          value={selectedCode}
+          onPick={(a) => {
+            setSelectedCode(a.code);
+            setOpenPhase(null);
+          }}
+        />
+        <Text style={styles.genericNote}>
+          {bespokeId
+            ? 'Bespoke checklist for this type.'
+            : 'Generic category checklist for this type — bespoke checklists cover 16 types.'}
+        </Text>
+      </Card>
 
       <Card>
         <View style={styles.overallRow}>
@@ -233,6 +203,7 @@ export default function ChecklistsScreen() {
 }
 
 const styles = StyleSheet.create({
+  genericNote: { color: colors.textFaint, fontSize: 12, lineHeight: 17 },
   pickerBtn: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -9,7 +9,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   simbriefId: '',
   homeAirport: 'KJFK',
-  defaultAircraftId: 'b738',
+  defaultAircraftId: 'B738',
   simBridgeAddress: '',
 };
 

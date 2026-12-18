@@ -9,9 +9,10 @@ import {
   SliderRow,
   BackHeader,
 } from '../../src/components/ui';
+import { AircraftPicker } from '../../src/components/AircraftPicker';
 import { useApp } from '../../src/context/AppContext';
 import {
-  AIRCRAFT_PERF,
+  perfIdForIcao,
   landingVref,
   perfById,
   takeoffSpeeds,
@@ -56,7 +57,7 @@ export default function PerformanceScreen() {
     if (loaded) void setJSON(Keys.perfPrefs, prefs);
   }, [prefs, loaded]);
 
-  const ac = perfById(prefs.aircraftId);
+  const ac = perfById(perfIdForIcao(prefs.aircraftId));
   const weight = Math.min(
     ac.maxWeight,
     Math.max(ac.minWeight, prefs.weightByAircraft[ac.id] ?? ac.minWeight),
@@ -96,11 +97,13 @@ export default function PerformanceScreen() {
 
       <Card>
         <CardTitle>Aircraft</CardTitle>
-        <Segmented
-          options={AIRCRAFT_PERF.map((a) => ({ value: a.id, label: a.shortName }))}
-          value={ac.id}
-          onChange={(v) => setPrefs((p) => ({ ...p, aircraftId: v }))}
+        <AircraftPicker
+          value={prefs.aircraftId}
+          onPick={(a) => setPrefs((p) => ({ ...p, aircraftId: a.code }))}
         />
+        <Text style={styles.perfNote}>
+          V-speed datasets: B738, A20N and C172 exact. Other types use the closest dataset ({ac.shortName}) — reference only.
+        </Text>
         <View style={styles.modeWrap}>
           <Segmented
             options={[
@@ -229,6 +232,7 @@ export default function PerformanceScreen() {
 }
 
 const styles = StyleSheet.create({
+  perfNote: { color: colors.textFaint, fontSize: fontSize.caption, lineHeight: 17, marginBottom: spacing.md },
   disclaimer: {
     backgroundColor: colors.dangerBg,
     borderColor: colors.dangerBorder,

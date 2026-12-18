@@ -16,12 +16,9 @@ import {
 } from '../../src/components/ui';
 import { AIRPORTS, airportByIcao, searchAirports, type Airport } from '../../src/data/airports';
 import { fmtInt } from '../../src/lib/format';
-import {
-  AIRCRAFT_PROFILES,
-  planFlight,
-  planText,
-  type SavedPlan,
-} from '../../src/lib/planner';
+import { AircraftPicker } from '../../src/components/AircraftPicker';
+import { aircraftByCode, type AircraftType } from '../../src/data/aircraft';
+import { planFlight, planText, profileForAircraft, type SavedPlan } from '../../src/lib/planner';
 import { getJSON, Keys, setJSON } from '../../src/lib/storage';
 import { colors, fontSize, radius, spacing } from '../../src/theme';
 
@@ -148,7 +145,7 @@ function RouteMap({ from, to, gps }: { from: Airport; to: Airport; gps: { lat: n
 export default function PlannerScreen() {
   const [from, setFrom] = useState<Airport>(AIRPORTS[0]);
   const [to, setTo] = useState<Airport>(airportByIcao('KLAX') ?? AIRPORTS[1]);
-  const [profileId, setProfileId] = useState(AIRCRAFT_PROFILES[0].id);
+  const [aircraft, setAircraft] = useState<AircraftType>(aircraftByCode('B738')!);
   const [plans, setPlans] = useState<SavedPlan[]>([]);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [gps, setGps] = useState<{ lat: number; lon: number } | null>(null);
@@ -161,7 +158,7 @@ export default function PlannerScreen() {
     })();
   }, []);
 
-  const profile = AIRCRAFT_PROFILES.find((p) => p.id === profileId) ?? AIRCRAFT_PROFILES[0];
+  const profile = profileForAircraft(aircraft);
   const result = useMemo(() => planFlight(from, to, profile), [from, to, profile]);
   const block = `${Math.floor(result.blockMinutes / 60)}h ${String(result.blockMinutes % 60).padStart(2, '0')}m`;
 
@@ -233,17 +230,7 @@ export default function PlannerScreen() {
           <Text style={styles.swapText}>Swap</Text>
         </Pressable>
         <AirportPicker label="To" value={to} onPick={setTo} favorites={favorites} onToggleFavorite={toggleFavorite} />
-        <CardTitle>Aircraft</CardTitle>
-        <View style={styles.chipRow}>
-          {AIRCRAFT_PROFILES.map((p) => (
-            <Pressable
-              key={p.id}
-              style={[styles.chip, p.id === profileId && styles.chipActive]}
-              onPress={() => setProfileId(p.id)}>
-              <Text style={[styles.chipText, p.id === profileId && styles.chipTextActive]}>{p.label}</Text>
-            </Pressable>
-          ))}
-        </View>
+        <AircraftPicker value={aircraft.code} onPick={setAircraft} />
       </Card>
 
       <Card>
@@ -297,7 +284,8 @@ export default function PlannerScreen() {
                 const t = airportByIcao(p.to);
                 if (f) setFrom(f);
                 if (t) setTo(t);
-                setProfileId(p.aircraftId);
+                const ac = aircraftByCode(p.aircraftId);
+                if (ac) setAircraft(ac);
               }}>
               <Text style={styles.planRoute}>
                 {p.from} → {p.to}

@@ -6,75 +6,91 @@ import { Screen, ScreenTitle } from '../../src/components/ui';
 import { colors, fontSize, radius, spacing } from '../../src/theme';
 
 /**
- * Tools hub — home for the seven utility screens that used to crowd the
- * tab bar (Joey: "too many tabs on the bottom"). The tab bar is capped
- * at five (Home, Brief, Track, Tools, Settings); everything else lives
- * here as big tappable cards and keeps its own route.
+ * Tools hub — square tile grid (Joey Dec 18, 2026: "smaller and cleaner
+ * like their own square tiles"). Tab bar stays exactly five; every
+ * utility lives here as a compact square tile.
  */
 const TOOLS: {
   title: string;
   sub: string;
   href: string;
   icon: keyof typeof Ionicons.glyphMap;
+  tint: string;
 }[] = [
-  { title: 'Weather', sub: 'Live METAR & TAF from NOAA', href: '/weather', icon: 'cloud-outline' },
-  { title: 'Route Finder', sub: 'Real flights airborne now — re-fly one in the sim', href: '/routefinder', icon: 'airplane-outline' },
-  { title: 'Charts', sub: 'Free FAA charts — official PDFs', href: '/charts', icon: 'map-outline' },
-  { title: 'Flight Planner', sub: 'Distance, time & fuel — saved plans, favorites', href: '/planner', icon: 'compass-outline' },
-  { title: 'Checklists', sub: 'Normal checklists for 16 aircraft', href: '/checklists', icon: 'list-outline' },
-  { title: 'Performance', sub: 'Takeoff & landing V-speeds', href: '/performance', icon: 'speedometer-outline' },
-  { title: 'Scratchpad', sub: 'Draw, copy a clearance, run a timer', href: '/scratchpad', icon: 'create-outline' },
-  { title: 'Flight Log', sub: 'Your sim flights — auto-synced from the Tracker', href: '/log', icon: 'book-outline' },
+  { title: 'Weather', sub: 'METAR & TAF', href: '/weather', icon: 'cloud-outline', tint: colors.cyan },
+  { title: 'Charts', sub: 'Free FAA PDFs', href: '/charts', icon: 'map-outline', tint: colors.amber },
+  { title: 'Planner', sub: 'Time & fuel', href: '/planner', icon: 'compass-outline', tint: colors.green },
+  { title: 'Routes', sub: 'Re-fly live flights', href: '/routefinder', icon: 'airplane-outline', tint: colors.blue },
+  { title: 'Checklists', sub: '16 aircraft', href: '/checklists', icon: 'list-outline', tint: colors.amber },
+  { title: 'V-Speeds', sub: 'V-speeds', href: '/performance', icon: 'speedometer-outline', tint: colors.cyan },
+  { title: 'Scratchpad', sub: 'Clearance & notes', href: '/scratchpad', icon: 'create-outline', tint: colors.magenta },
+  { title: 'Flight Log', sub: 'Your sim flights', href: '/log', icon: 'book-outline', tint: colors.green },
 ];
 
 export default function ToolsScreen() {
   const router = useRouter();
   return (
     <Screen>
-      <ScreenTitle title="Tools" subtitle="Everything that doesn't need its own tab" />
-      {TOOLS.map((tool) => (
-        <Pressable
-          key={tool.href}
-          onPress={() => router.push(tool.href as Href)}
-          style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
-          <View style={styles.iconWrap}>
-            <Ionicons name={tool.icon} size={26} color={colors.amber} />
-          </View>
-          <View style={styles.textWrap}>
-            <Text style={styles.cardTitle}>{tool.title}</Text>
-            <Text style={styles.cardSub}>{tool.sub}</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={20} color={colors.textFaint} />
-        </Pressable>
-      ))}
+      <ScreenTitle title="Tools" subtitle="Your cockpit utilities — tap a tile" />
+      <View style={styles.grid}>
+        {TOOLS.map((tool) => (
+          <Pressable
+            key={tool.href}
+            onPress={() => router.push(tool.href as Href)}
+            style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel={`${tool.title} — ${tool.sub}`}>
+            <View style={[styles.iconWrap, { borderColor: tool.tint }]}>
+              <Ionicons name={tool.icon} size={26} color={tool.tint} />
+            </View>
+            <Text style={styles.tileTitle} numberOfLines={1}>
+              {tool.title}
+            </Text>
+            <Text style={styles.tileSub} numberOfLines={1}>
+              {tool.sub}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={styles.footer}>Plan. Brief. Fly.</Text>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  tile: {
+    width: '30.5%',
+    aspectRatio: 0.94,
     backgroundColor: colors.card,
     borderColor: colors.cardBorder,
     borderWidth: 1,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    marginBottom: spacing.md,
-  },
-  pressed: { opacity: 0.7 },
-  iconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.md,
-    backgroundColor: colors.inset,
-    borderColor: colors.cardBorder,
-    borderWidth: 1,
+    borderRadius: radius.xl,
+    padding: spacing.md,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 4,
   },
-  textWrap: { flex: 1, minWidth: 0 },
-  cardTitle: { color: colors.text, fontSize: fontSize.large, fontWeight: '700' },
-  cardSub: { color: colors.textDim, fontSize: fontSize.small, marginTop: 2 },
+  pressed: { opacity: 0.7, transform: [{ scale: 0.97 }] },
+  iconWrap: {
+    width: 52,
+    height: 52,
+    borderRadius: 999,
+    backgroundColor: colors.inset,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  tileTitle: { color: colors.text, fontSize: fontSize.small, fontWeight: '800', textAlign: 'center' },
+  tileSub: { color: colors.textFaint, fontSize: 11, textAlign: 'center' },
+  footer: {
+    color: colors.textFaint,
+    fontSize: fontSize.caption,
+    fontWeight: '700',
+    letterSpacing: 2,
+    textAlign: 'center',
+    marginTop: spacing.xl,
+    textTransform: 'uppercase',
+  },
 });

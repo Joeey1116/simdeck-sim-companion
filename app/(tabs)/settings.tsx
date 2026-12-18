@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import React from 'react';
-import { Platform, StyleSheet, Text } from 'react-native';
+import { useRouter, type Href } from 'expo-router';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   Card,
   CardTitle,
@@ -8,10 +9,9 @@ import {
   Field,
   Screen,
   ScreenTitle,
-  Segmented,
 } from '../../src/components/ui';
 import { useApp } from '../../src/context/AppContext';
-import { AIRCRAFT_PERF } from '../../src/data/performance';
+import { AircraftPicker } from '../../src/components/AircraftPicker';
 import { colors, fontSize, spacing } from '../../src/theme';
 
 // About version: always read the REAL version from the app config —
@@ -29,6 +29,7 @@ const VERSION_LABEL = _build != null ? `${APP_VERSION} (${_build})` : APP_VERSIO
 
 export default function SettingsScreen() {
   const { settings, updateSettings } = useApp();
+  const router = useRouter();
 
   return (
     <Screen>
@@ -59,13 +60,13 @@ export default function SettingsScreen() {
           placeholder="KJFK"
         />
         <Text style={[styles.hint, styles.gapBelow]}>Used to pre-fill the Weather tab.</Text>
-        <Segmented
-          options={AIRCRAFT_PERF.map((a) => ({ value: a.id, label: a.shortName }))}
+        <AircraftPicker
+          label="Default aircraft"
           value={settings.defaultAircraftId}
-          onChange={(v) => updateSettings({ defaultAircraftId: v })}
+          onPick={(a) => updateSettings({ defaultAircraftId: a.code })}
         />
         <Text style={[styles.hint, styles.gapAbove]}>
-          Default aircraft for Checklists and Performance.
+          Default aircraft for Checklists, Performance and the Planner. Full list — search any type.
         </Text>
       </Card>
 
@@ -92,9 +93,24 @@ export default function SettingsScreen() {
         <DataRow label="Version" value={VERSION_LABEL} />
         <DataRow label="Briefings" value="SimBrief public fetcher API" />
         <DataRow label="Weather" value="NOAA Aviation Weather Center" />
-        <DataRow label="Charts" value="FAA d-TPP (free official PDFs)" />
+        <DataRow label="Charts" value="FAA + ChartFox/AIP worldwide (free)" />
         <DataRow label="Tracking" value="adsb.lol · VATSIM · Sim Link" />
         <DataRow label="Storage" value="On-device only (no account, no cloud)" />
+        {[
+          { title: 'Privacy Policy', sub: 'Full text — what we collect (almost nothing)', href: '/legal?doc=privacy' },
+          { title: 'Terms & Conditions', sub: 'Simulation use only — the full terms', href: '/legal?doc=terms' },
+        ].map((row) => (
+          <Pressable
+            key={row.href}
+            style={({ pressed }) => [styles.aboutRow, pressed && styles.aboutPressed]}
+            onPress={() => router.push(row.href as Href)}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.aboutRowTitle}>{row.title}</Text>
+              <Text style={styles.hint}>{row.sub}</Text>
+            </View>
+            <Text style={styles.aboutChevron}>›</Text>
+          </Pressable>
+        ))}
         <Text style={styles.aboutText}>
           SimDeck is a flight-simulation companion: your SimBrief briefing, live METAR/TAF weather,
           free FAA charts, real and sim flight tracking, checklists, performance reference speeds, a
@@ -109,6 +125,17 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
+  aboutRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.md,
+    borderBottomColor: colors.cardBorder,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  aboutPressed: { opacity: 0.65 },
+  aboutRowTitle: { color: colors.text, fontSize: fontSize.body, fontWeight: '700' },
+  aboutChevron: { color: colors.amber, fontSize: 22, fontWeight: '700' },
   hint: { color: colors.textFaint, fontSize: fontSize.caption, lineHeight: 17 },
   gapBelow: { marginBottom: spacing.md },
   gapAbove: { marginTop: spacing.sm },

@@ -263,3 +263,11 @@ export const AIRCRAFT_PERF: AircraftPerf[] = [B738, A320NEO, C172];
 export function perfById(id: string): AircraftPerf {
   return AIRCRAFT_PERF.find((a) => a.id === id) ?? B738;
 }
+
+/** ICAO type -> closest performance dataset (only 3 datasets exist). */
+export function perfIdForIcao(code: string): string {
+  const c = code.trim().toUpperCase();
+  if (c.startsWith('A3') || c.startsWith('A2')) return 'a320neo';
+  if (c.startsWith('C1') || c.startsWith('C2') || c.startsWith('P') || c.startsWith('SR') || c.startsWith('DA')) return 'c172';
+  return 'b738';
+}

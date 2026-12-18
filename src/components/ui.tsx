@@ -72,6 +72,11 @@ export function BackHeader({ label = 'Tools' }: { label?: string }) {
 export function ScreenTitle({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
     <View style={styles.titleBlock}>
+      <View style={styles.titleEyebrow}>
+        <Ionicons name="airplane" size={13} color={colors.amber} />
+        <Text style={styles.eyebrowText}>SIMDECK</Text>
+        <View style={styles.eyebrowLine} />
+      </View>
       <Text style={styles.title}>{title}</Text>
       {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
     </View>
@@ -308,13 +313,16 @@ const styles = StyleSheet.create({
   screenContent: { alignItems: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
   screenInner: { width: '100%', maxWidth: CONTENT_MAX_WIDTH },
   titleBlock: { marginBottom: spacing.lg },
-  title: { color: colors.text, fontSize: fontSize.title, fontWeight: '700' },
+  titleEyebrow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
+  eyebrowText: { color: colors.amber, fontSize: 11, fontWeight: '800', letterSpacing: 2.4 },
+  eyebrowLine: { flex: 1, height: 1, backgroundColor: colors.cardBorder, marginLeft: spacing.sm },
+  title: { color: colors.text, fontSize: fontSize.title, fontWeight: '800', letterSpacing: -0.4 },
   subtitle: { color: colors.textDim, fontSize: fontSize.small, marginTop: 2 },
   card: {
     backgroundColor: colors.card,
     borderColor: colors.cardBorder,
     borderWidth: 1,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     padding: spacing.lg,
     marginBottom: spacing.lg,
   },
@@ -338,8 +346,8 @@ const styles = StyleSheet.create({
   dataValueAccent: { color: colors.cyan },
   primaryBtn: {
     backgroundColor: colors.amber,
-    borderRadius: radius.md,
-    paddingVertical: 14,
+    borderRadius: 999,
+    paddingVertical: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -347,7 +355,8 @@ const styles = StyleSheet.create({
   ghostBtn: {
     borderColor: colors.cardBorder,
     borderWidth: 1,
-    borderRadius: radius.md,
+    borderRadius: 999,
+    marginTop: spacing.sm,
     paddingVertical: 11,
     paddingHorizontal: spacing.lg,
     alignItems: 'center',
@@ -369,7 +378,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.inset,
     borderColor: colors.cardBorder,
     borderWidth: 1,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     color: colors.text,
     fontSize: fontSize.body,
     paddingHorizontal: spacing.md,

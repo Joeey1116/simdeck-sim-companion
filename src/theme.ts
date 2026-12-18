@@ -4,17 +4,17 @@
  * sky cyan reserved for live data / links. Large, high-contrast type.
  */
 export const colors = {
-  bg: '#0A0E14',
-  bgRaised: '#101722',
-  card: '#131C29',
-  cardBorder: '#22304A',
-  inset: '#0D141F',
+  bg: '#070C16',
+  bgRaised: '#0E1830',
+  card: '#101A2C',
+  cardBorder: '#24365A',
+  inset: '#0A1220',
   text: '#E8EEF6',
   textDim: '#9FB0C3',
   textFaint: '#63758C',
   amber: '#FFB454',
   amberDim: '#8A6428',
-  cyan: '#5EC8EB',
+  cyan: '#4CC9F0',
   cyanDim: '#2C5A70',
   green: '#3FB950',
   blue: '#58A6FF',
@@ -33,9 +33,10 @@ export const spacing = {
 };
 
 export const radius = {
-  sm: 8,
-  md: 12,
-  lg: 16,
+  sm: 10,
+  md: 14,
+  lg: 20,
+  xl: 24,
 };
 
 export const fontSize = {
@@ -43,7 +44,7 @@ export const fontSize = {
   small: 14,
   body: 16,
   large: 19,
-  title: 24,
+  title: 28,
   hero: 34,
 };
 

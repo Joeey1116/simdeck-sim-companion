@@ -55,7 +55,7 @@ export function chartPdfUrl(charts: AirportCharts, item: ChartItem): string {
 export async function fetchCharts(aptInput: string): Promise<AirportCharts> {
   const apt = aptInput.trim().toUpperCase();
   if (!/^[A-Z0-9]{3,4}$/.test(apt)) {
-    throw new Error('Enter a US airport code, e.g. KJFK or KSEA.');
+    throw new Error('Enter an airport ICAO code, e.g. KJFK or LLBG.');
   }
   let res: Response;
   try {
@@ -66,16 +66,65 @@ export async function fetchCharts(aptInput: string): Promise<AirportCharts> {
     throw new Error('Network error — could not reach the charts service. Check your connection and try again.');
   }
   if (res.status === 404) {
-    throw new Error(
-      `No FAA charts found for ${apt}. Charts cover US FAA airports only — check the code (e.g. KJFK, KSEA, KORD).`,
-    );
+    throw new Error(`No FAA charts found for ${apt}.`);
   }
   if (!res.ok) {
     throw new Error(`Charts service returned HTTP ${res.status}. Please try again.`);
   }
   const data = (await res.json()) as AirportCharts;
   if (!data || !Array.isArray(data.charts) || data.charts.length === 0) {
-    throw new Error(`No FAA charts found for ${apt}. Charts cover US FAA airports only.`);
+    throw new Error(`No FAA charts found for ${apt}.`);
   }
   return data;
+}
+
+/* ------------------------------------------------------------------ */
+/* Worldwide charts (Joey Dec 18, 2026: "It has to be worldwide")      */
+/* US airports resolve to official FAA PDFs above. Every other ICAO   */
+/* worldwide resolves to free public sources: ChartFox (official AIP */
+/* charts, free VATSIM login) deep link + the country's official AIP  */
+/* where verified. Links verified live Dec 18, 2026.                  */
+/* ------------------------------------------------------------------ */
+
+export interface WorldwideChartLink {
+  label: string;
+  sub: string;
+  url: string;
+}
+
+const AIP_BY_PREFIX: { prefix: string; label: string; url: string }[] = [
+  { prefix: 'LL', label: 'Israel eAIP (CAAI)', url: 'https://e-aip.azurefd.net/' },
+  { prefix: 'EG', label: 'UK AIP (NATS)', url: 'https://www.aurora.nats.co.uk/' },
+  { prefix: 'LE', label: 'Spain AIP (ENAIRE)', url: 'https://aip.enaire.es/AIP/' },
+  { prefix: 'ED', label: 'Germany AIP (DFS)', url: 'https://www.dfs.de/homepage/en/' },
+  { prefix: 'LF', label: 'France AIP (SIA)', url: 'https://www.sia.aviation-civile.gouv.fr/' },
+  { prefix: 'LS', label: 'Switzerland AIP (Skybriefing)', url: 'https://www.skybriefing.com/' },
+  { prefix: 'LI', label: 'Italy AIP (ENAV)', url: 'https://www.enav.it/' },
+  { prefix: 'Y', label: 'Australia AIP (Airservices)', url: 'https://www.airservicesaustralia.com/aip/aip.asp' },
+  { prefix: 'C', label: 'Canada (NAV CANADA)', url: 'https://www.navcanada.ca/' },
+  { prefix: 'SB', label: 'Brazil AIS (DECEA)', url: 'https://aisweb.decea.mil.br/' },
+];
+
+export function isUsAirport(icao: string): boolean {
+  return /^[KP]/.test(icao.trim().toUpperCase());
+}
+
+export function worldwideChartLinks(icaoInput: string): WorldwideChartLink[] {
+  const icao = icaoInput.trim().toUpperCase();
+  const links: WorldwideChartLink[] = [
+    {
+      label: `${icao} charts on ChartFox`,
+      sub: 'Free official AIP charts — plates, SIDs, STARs (free VATSIM login)',
+      url: `https://chartfox.org/${icao}`,
+    },
+  ];
+  const aip = AIP_BY_PREFIX.find((a) => icao.startsWith(a.prefix));
+  if (aip) {
+    links.push({
+      label: aip.label,
+      sub: 'Official aeronautical information publication — free',
+      url: aip.url,
+    });
+  }
+  return links;
 }

@@ -39,7 +39,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         getJSON<Settings>(Keys.settings, DEFAULT_SETTINGS),
         getJSON<Briefing | null>(Keys.briefing, null),
       ]);
-      setSettings({ ...DEFAULT_SETTINGS, ...s });
+      const merged = { ...DEFAULT_SETTINGS, ...s };
+      // Migrate legacy default-aircraft ids to ICAO codes (full picker).
+      const legacy: Record<string, string> = { b738: 'B738', a320neo: 'A20N', c172: 'C172' };
+      if (legacy[merged.defaultAircraftId]) merged.defaultAircraftId = legacy[merged.defaultAircraftId];
+      setSettings(merged);
       setBriefingState(b);
       loaded.current = true;
       setReady(true);

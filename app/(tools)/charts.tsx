@@ -16,7 +16,14 @@ import {
 import { useApp } from '../../src/context/AppContext';
 import { Ionicons } from '@expo/vector-icons';
 import { searchAirports } from '../../src/data/airports';
-import { chartPdfUrl, fetchCharts, groupCharts } from '../../src/lib/charts';
+import {
+  chartPdfUrl,
+  fetchCharts,
+  groupCharts,
+  isUsAirport,
+  worldwideChartLinks,
+  type WorldwideChartLink,
+} from '../../src/lib/charts';
 import { getJSON, Keys, setJSON } from '../../src/lib/storage';
 import type { AirportCharts } from '../../src/lib/types';
 import { colors, fontSize, radius, spacing } from '../../src/theme';
@@ -41,6 +48,7 @@ export default function ChartsScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [favorites, setFavorites] = useState<string[]>([]);
+  const [worldwide, setWorldwide] = useState<{ icao: string; links: WorldwideChartLink[] } | null>(null);
   const seeded = useRef(false);
 
   useEffect(() => {
@@ -70,9 +78,17 @@ export default function ChartsScreen() {
     const apt = (aptArg ?? query).trim().toUpperCase();
     if (aptArg) setQuery(aptArg);
     if (!apt) {
-      setError('Enter a US airport ICAO code, e.g. KJFK.');
+      setError('Enter an airport ICAO code, e.g. KJFK or LLBG.');
       return;
     }
+    if (!isUsAirport(apt)) {
+      // Worldwide: free public AIP sources via ChartFox + official AIP.
+      setCharts(null);
+      setError(null);
+      setWorldwide({ icao: apt, links: worldwideChartLinks(apt) });
+      return;
+    }
+    setWorldwide(null);
     setLoading(true);
     setError(null);
     try {
@@ -80,7 +96,9 @@ export default function ChartsScreen() {
       setCharts(result);
       await setJSON(Keys.chartsCache, { query: apt, charts: result } satisfies ChartsCache);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong fetching charts.');
+      // FAA miss (e.g. non-FAA field): fall back to worldwide sources.
+      setWorldwide({ icao: apt, links: worldwideChartLinks(apt) });
+      setError(null);
     } finally {
       setLoading(false);
     }
@@ -98,7 +116,7 @@ export default function ChartsScreen() {
   return (
     <Screen bottomPad={40}>
       <BackHeader />
-      <ScreenTitle title="Charts" subtitle="Free FAA charts (d-TPP) — official PDFs" />
+      <ScreenTitle title="Charts" subtitle="Worldwide charts — FAA PDFs + free AIP sources" />
 
       <Card>
         <Field
@@ -139,6 +157,39 @@ export default function ChartsScreen() {
       </Card>
 
       {error ? <ErrorBox message={error} /> : null}
+
+      {worldwide ? (
+        <Card>
+          <View style={styles.airportHead}>
+            <Text style={styles.airportName}>{worldwide.icao} — worldwide charts</Text>
+            <Pressable
+              onPress={() => toggleFavorite(worldwide.icao)}
+              accessibilityLabel="Toggle favorite airport"
+              style={styles.starBtn}>
+              <Ionicons
+                name={favorites.includes(worldwide.icao) ? 'star' : 'star-outline'}
+                size={24}
+                color={colors.amber}
+              />
+            </Pressable>
+          </View>
+          <Text style={styles.cycleNote}>
+            Free official charts from public AIP sources. ChartFox is free with a VATSIM login.
+          </Text>
+          {worldwide.links.map((l) => (
+            <Pressable
+              key={l.url}
+              style={({ pressed }) => [styles.chartRow, pressed && styles.chartRowPressed]}
+              onPress={() => void openPdf(l.url)}>
+              <View style={{ flexShrink: 1 }}>
+                <Text style={styles.chartName}>{l.label}</Text>
+                <Text style={styles.cycleNote}>{l.sub}</Text>
+              </View>
+              <Text style={styles.chartOpen}>Open ›</Text>
+            </Pressable>
+          ))}
+        </Card>
+      ) : null}
 
       {charts ? (
         <>
@@ -181,10 +232,10 @@ export default function ChartsScreen() {
             </Card>
           ))}
         </>
-      ) : !error ? (
+      ) : !error && !worldwide ? (
         <EmptyState
           title="No charts loaded"
-          body="Enter a US airport code to get its airport diagram, instrument approaches, SIDs and STARs — the official FAA publications, free. Charts cover US FAA airports only; non-US airports won't be found."
+          body="Enter any airport ICAO worldwide — KJFK, LLBG, EGLL, RJTT. US airports open official FAA PDFs; everywhere else opens free official AIP charts via ChartFox and the country AIP."
         />
       ) : null}
 
