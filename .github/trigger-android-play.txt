@@ -1,1 +1,1 @@
-Android 6.0.0 (6000) Play production build+upload trigger — Dec 17, 2026
+Android 7.0.0 (7000) Play production build+upload trigger — Dec 18, 2026 (fresh run; run #6 died on GitHub checkout 503)
