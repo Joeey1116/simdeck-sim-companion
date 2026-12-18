@@ -17,6 +17,7 @@ import { useApp } from '../../src/context/AppContext';
 import { fmtAltitude, fmtDuration, fmtWeight, fmtZulu, timeAgo } from '../../src/lib/format';
 import { SAMPLE_BRIEFING } from '../../src/lib/sample';
 import { fetchLatestBriefing } from '../../src/lib/simbrief';
+import { SimBriefButtons } from '../../src/components/SimBriefButtons';
 import { colors, fontSize, spacing } from '../../src/theme';
 
 export default function BriefScreen() {
@@ -67,6 +68,7 @@ export default function BriefScreen() {
   return (
     <Screen>
       <ScreenTitle title="Brief" subtitle="Your latest SimBrief flight plan (OFP)" />
+      <SimBriefButtons send={briefing ? { orig: briefing.origin, dest: briefing.destination, type: briefing.aircraftType } : {}} />
 
       <Card>
         <CardTitle>SimBrief</CardTitle>

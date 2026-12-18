@@ -1,4 +1,5 @@
-/** Comprehensive ICAO aircraft type list (Joey Dec 18, 2026: full searchable picker). */
+/** Curated common types first; full Doc 8643 list appended below. */
+import { AIRCRAFT_ALL_RAW } from './aircraftAll';
 export type AircraftCategory = 'airliner'|'regional'|'bizjet'|'turboprop'|'ga'|'heli'|'cargo'|'military';
 export interface AircraftType { code: string; name: string; category: AircraftCategory }
 export const AIRCRAFT_TYPES: AircraftType[] = [
@@ -270,17 +271,35 @@ export const AIRCRAFT_TYPES: AircraftType[] = [
   { code: 'C919', name: 'Comac C919', category: 'airliner' },
 ];
 
+const CAT: Record<string, AircraftCategory> = { a: 'airliner', b: 'bizjet', t: 'turboprop', g: 'ga', h: 'heli' };
+let _all: AircraftType[] | null = null;
+/** Curated 266 + every Doc 8643 variant (10,363) — browsable, no code needed. */
+export function allAircraft(): AircraftType[] {
+  if (_all) return _all;
+  const curatedKeys = new Set(AIRCRAFT_TYPES.map((a) => `${a.code}|${a.name.toLowerCase()}`));
+  const variants: AircraftType[] = [];
+  for (const line of AIRCRAFT_ALL_RAW.split('\n')) {
+    const [code, name, c] = line.split('|');
+    if (!code || curatedKeys.has(`${code}|${name.toLowerCase()}`)) continue;
+    variants.push({ code, name, category: CAT[c] ?? 'ga' });
+  }
+  _all = [...AIRCRAFT_TYPES, ...variants];
+  return _all;
+}
+export const AIRCRAFT_COUNT = allAircraft().length;
 export function searchAircraft(q: string, limit = 30): AircraftType[] {
+  const all = allAircraft();
   const s = q.trim().toUpperCase();
-  if (!s) return AIRCRAFT_TYPES.slice(0, limit);
-  const starts = AIRCRAFT_TYPES.filter((a) => a.code.startsWith(s));
-  const rest = AIRCRAFT_TYPES.filter(
+  if (!s) return all.slice(0, limit);
+  const starts = all.filter((a) => a.code.startsWith(s));
+  const rest = all.filter(
     (a) => !a.code.startsWith(s) && (a.code.includes(s) || a.name.toUpperCase().includes(s)),
   );
   return [...starts, ...rest].slice(0, limit);
 }
 export function aircraftByCode(code: string): AircraftType | undefined {
-  return AIRCRAFT_TYPES.find((a) => a.code === code.trim().toUpperCase());
+  const c = code.trim().toUpperCase();
+  return AIRCRAFT_TYPES.find((a) => a.code === c) ?? allAircraft().find((a) => a.code === c);
 }
 /** Rough cruise/fuel class defaults for the planner, by category. */
 export const CATEGORY_PERF: Record<AircraftCategory, { cruiseKt: number; fuelKgPerHour: number }> = {

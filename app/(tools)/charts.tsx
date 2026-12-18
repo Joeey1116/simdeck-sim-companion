@@ -13,6 +13,7 @@ import {
   ScreenTitle,
   BackHeader,
 } from '../../src/components/ui';
+import { SimBriefButtons } from '../../src/components/SimBriefButtons';
 import { useApp } from '../../src/context/AppContext';
 import { Ionicons } from '@expo/vector-icons';
 import { searchAirports } from '../../src/data/airports';
@@ -117,6 +118,7 @@ export default function ChartsScreen() {
     <Screen bottomPad={40}>
       <BackHeader />
       <ScreenTitle title="Charts" subtitle="Worldwide charts — FAA PDFs + free AIP sources" />
+      <SimBriefButtons onSync={(b) => setQuery(b.origin)} send={{ orig: query.trim() || undefined, dest: briefing?.destination, type: briefing?.aircraftType }} />
 
       <Card>
         <Field

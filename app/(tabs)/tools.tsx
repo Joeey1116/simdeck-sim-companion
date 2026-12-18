@@ -18,12 +18,12 @@ const TOOLS: {
   tint: string;
 }[] = [
   { title: 'Weather', sub: 'METAR & TAF', href: '/weather', icon: 'cloud-outline', tint: colors.cyan },
-  { title: 'Charts', sub: 'Free FAA PDFs', href: '/charts', icon: 'map-outline', tint: colors.amber },
+  { title: 'Charts', sub: 'Worldwide', href: '/charts', icon: 'map-outline', tint: colors.amber },
   { title: 'Planner', sub: 'Time & fuel', href: '/planner', icon: 'compass-outline', tint: colors.green },
   { title: 'Routes', sub: 'Re-fly live flights', href: '/routefinder', icon: 'airplane-outline', tint: colors.blue },
-  { title: 'Checklists', sub: '16 aircraft', href: '/checklists', icon: 'list-outline', tint: colors.amber },
-  { title: 'V-Speeds', sub: 'V-speeds', href: '/performance', icon: 'speedometer-outline', tint: colors.cyan },
-  { title: 'Scratchpad', sub: 'Clearance & notes', href: '/scratchpad', icon: 'create-outline', tint: colors.magenta },
+  { title: 'Checklists', sub: 'Full checklists', href: '/checklists', icon: 'list-outline', tint: colors.amber },
+  { title: 'V-Speeds', sub: 'Performance', href: '/performance', icon: 'speedometer-outline', tint: colors.cyan },
+  { title: 'Scratchpad', sub: 'Notes & timers', href: '/scratchpad', icon: 'create-outline', tint: colors.magenta },
   { title: 'Flight Log', sub: 'Your sim flights', href: '/log', icon: 'book-outline', tint: colors.green },
 ];
 
@@ -43,10 +43,10 @@ export default function ToolsScreen() {
             <View style={[styles.iconWrap, { borderColor: tool.tint }]}>
               <Ionicons name={tool.icon} size={26} color={tool.tint} />
             </View>
-            <Text style={styles.tileTitle} numberOfLines={1}>
+            <Text style={styles.tileTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
               {tool.title}
             </Text>
-            <Text style={styles.tileSub} numberOfLines={1}>
+            <Text style={styles.tileSub} numberOfLines={2}>
               {tool.sub}
             </Text>
           </Pressable>
@@ -82,8 +82,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 4,
   },
-  tileTitle: { color: colors.text, fontSize: fontSize.small, fontWeight: '800', textAlign: 'center' },
-  tileSub: { color: colors.textFaint, fontSize: 11, textAlign: 'center' },
+  tileTitle: { color: colors.text, fontSize: 13, fontWeight: '800', textAlign: 'center' },
+  tileSub: { color: colors.textFaint, fontSize: 10.5, lineHeight: 13, textAlign: 'center' },
   footer: {
     color: colors.textFaint,
     fontSize: fontSize.caption,

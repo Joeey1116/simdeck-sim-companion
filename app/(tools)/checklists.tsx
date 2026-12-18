@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { AircraftPicker } from '../../src/components/AircraftPicker';
+import { SimBriefButtons } from '../../src/components/SimBriefButtons';
 import { aircraftByCode } from '../../src/data/aircraft';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -98,6 +99,7 @@ export default function ChecklistsScreen() {
     <Screen bottomPad={40}>
       <BackHeader />
       <ScreenTitle title="Checklists" subtitle="Normal checklists for sim use — progress is saved" />
+      <SimBriefButtons onSync={(b) => { setSelectedCode(b.aircraftType); setOpenPhase(null); }} send={{ type: selectedCode, orig: briefing?.origin, dest: briefing?.destination }} />
 
       <Card>
         <AircraftPicker

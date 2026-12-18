@@ -13,6 +13,7 @@ import {
   ScreenTitle,
   BackHeader,
 } from '../../src/components/ui';
+import { SimBriefButtons } from '../../src/components/SimBriefButtons';
 import { useApp } from '../../src/context/AppContext';
 import { fmtZulu, timeAgo } from '../../src/lib/format';
 import { getJSON, Keys, setJSON } from '../../src/lib/storage';
@@ -74,6 +75,7 @@ export default function WeatherScreen() {
     <Screen bottomPad={40}>
       <BackHeader />
       <ScreenTitle title="Weather" subtitle="Live METAR & TAF — NOAA Aviation Weather Center" />
+      <SimBriefButtons onSync={(b) => setQuery(`${b.origin}, ${b.destination}`)} send={{ orig: query.split(",")[0]?.trim() || undefined, type: briefing?.aircraftType }} />
 
       <Card>
         <Field

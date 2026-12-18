@@ -45,16 +45,16 @@ function MetarSnapshot({ label, wx }: { label: string; wx?: StationWeather }) {
 }
 
 const QUICK_LINKS: { title: string; sub: string; href: string; icon: string }[] = [
-  { title: 'Brief', sub: 'SimBrief flight plan', href: '/brief', icon: 'document-text-outline' },
-  { title: 'Weather', sub: 'METAR & TAF lookup', href: '/weather', icon: 'cloud-outline' },
-  { title: 'Charts', sub: 'Free FAA charts', href: '/charts', icon: 'map-outline' },
-  { title: 'Planner', sub: 'Distance, time & fuel', href: '/planner', icon: 'compass-outline' },
-  { title: 'Tracker', sub: 'Real + sim flights', href: '/tracker', icon: 'radar-outline' },
-  { title: 'Checklists', sub: '16 aircraft, full checklists', href: '/checklists', icon: 'list-outline' },
-  { title: 'Performance', sub: 'V-speed reference', href: '/performance', icon: 'speedometer-outline' },
-  { title: 'Scratchpad', sub: 'Draw, clearance, notes, timers', href: '/scratchpad', icon: 'create-outline' },
+  { title: 'Brief', sub: 'SimBrief plan', href: '/brief', icon: 'document-text-outline' },
+  { title: 'Weather', sub: 'METAR & TAF', href: '/weather', icon: 'cloud-outline' },
+  { title: 'Charts', sub: 'Worldwide charts', href: '/charts', icon: 'map-outline' },
+  { title: 'Planner', sub: 'Time & fuel', href: '/planner', icon: 'compass-outline' },
+  { title: 'Tracker', sub: 'Real + sim flights', href: '/tracker', icon: 'navigate-outline' },
+  { title: 'Checklists', sub: 'Full checklists', href: '/checklists', icon: 'list-outline' },
+  { title: 'Performance', sub: 'V-speeds', href: '/performance', icon: 'speedometer-outline' },
+  { title: 'Scratchpad', sub: 'Notes & timers', href: '/scratchpad', icon: 'create-outline' },
   { title: 'Flight Log', sub: 'Your sim flights', href: '/log', icon: 'book-outline' },
-  { title: 'Settings', sub: 'SimBrief ID & defaults', href: '/settings', icon: 'settings-outline' },
+  { title: 'Settings', sub: 'ID & defaults', href: '/settings', icon: 'settings-outline' },
 ];
 
 export default function HomeScreen() {
@@ -173,8 +173,8 @@ export default function HomeScreen() {
               style={({ pressed }) => [styles.linkTile, pressed && styles.linkPressed]}
               onPress={() => router.push(link.href as Href)}>
               <Ionicons name={link.icon as never} size={24} color={colors.cyan} />
-              <Text style={styles.linkTitle}>{link.title}</Text>
-              <Text style={styles.linkSub} numberOfLines={1}>{link.sub}</Text>
+              <Text style={styles.linkTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{link.title}</Text>
+              <Text style={styles.linkSub} numberOfLines={2}>{link.sub}</Text>
             </Pressable>
           ))}
         </View>
@@ -233,12 +233,12 @@ const styles = StyleSheet.create({
     borderColor: colors.cardBorder,
     borderWidth: 1,
     borderRadius: radius.xl,
-    padding: spacing.md,
+    padding: spacing.sm,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
   },
   linkPressed: { opacity: 0.7 },
-  linkTitle: { color: colors.text, fontSize: fontSize.small, fontWeight: '800', textAlign: 'center' },
-  linkSub: { color: colors.textFaint, fontSize: 11, textAlign: 'center' },
+  linkTitle: { color: colors.text, fontSize: 13, fontWeight: '800', textAlign: 'center' },
+  linkSub: { color: colors.textFaint, fontSize: 10.5, lineHeight: 13, textAlign: 'center' },
 });

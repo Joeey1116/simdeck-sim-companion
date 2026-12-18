@@ -21,6 +21,7 @@ import { aircraftByCode, type AircraftType } from '../../src/data/aircraft';
 import { planFlight, planText, profileForAircraft, type SavedPlan } from '../../src/lib/planner';
 import { getJSON, Keys, setJSON } from '../../src/lib/storage';
 import { colors, fontSize, radius, spacing } from '../../src/theme';
+import { SimBriefButtons } from '../../src/components/SimBriefButtons';
 
 /**
  * Flight Planner — ported from the FamCharts v1 web platform (Dec 18,
@@ -216,6 +217,7 @@ export default function PlannerScreen() {
     <Screen bottomPad={40}>
       <BackHeader />
       <ScreenTitle title="Flight Planner" subtitle="Quick distance, time & fuel — free, no account" />
+      <SimBriefButtons onSync={(b) => { const f = airportByIcao(b.origin); const t = airportByIcao(b.destination); if (f) setFrom(f); if (t) setTo(t); const ac = aircraftByCode(b.aircraftType); if (ac) setAircraft(ac); }} send={{ orig: from.icao, dest: to.icao, type: aircraft.code }} />
 
       <Card>
         <AirportPicker label="From" value={from} onPick={setFrom} favorites={favorites} onToggleFavorite={toggleFavorite} />

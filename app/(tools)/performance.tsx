@@ -10,6 +10,7 @@ import {
   BackHeader,
 } from '../../src/components/ui';
 import { AircraftPicker } from '../../src/components/AircraftPicker';
+import { SimBriefButtons } from '../../src/components/SimBriefButtons';
 import { useApp } from '../../src/context/AppContext';
 import {
   perfIdForIcao,
@@ -88,6 +89,7 @@ export default function PerformanceScreen() {
     <Screen bottomPad={40}>
       <BackHeader />
       <ScreenTitle title="Performance" subtitle="Takeoff & landing reference speeds" />
+      <SimBriefButtons onSync={(b) => setPrefs((p) => ({ ...p, aircraftId: b.aircraftType }))} send={{ type: prefs.aircraftId }} />
 
       <View style={styles.disclaimer}>
         <Text style={styles.disclaimerText}>

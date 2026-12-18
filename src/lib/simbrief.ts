@@ -224,3 +224,25 @@ export async function fetchLatestBriefing(pilotId: string): Promise<Briefing> {
   }
   return normalizeOfp(root);
 }
+
+/**
+ * "Send to SimBrief" — documented Dispatch Redirect (Navigraph forum
+ * guide): https://dispatch.simbrief.com/options/custom?orig=&dest=&type=
+ * Opens SimBrief in the browser with options pre-filled; user logs in
+ * there and generates. Verified params: orig, dest, type, airline, fltnum.
+ */
+export function simbriefDispatchUrl(opts: {
+  orig?: string;
+  dest?: string;
+  type?: string;
+  airline?: string;
+  fltnum?: string;
+}): string {
+  const p = new URLSearchParams();
+  if (opts.orig) p.set('orig', opts.orig.toUpperCase());
+  if (opts.dest) p.set('dest', opts.dest.toUpperCase());
+  if (opts.type) p.set('type', opts.type.toUpperCase());
+  if (opts.airline) p.set('airline', opts.airline.toUpperCase());
+  if (opts.fltnum) p.set('fltnum', opts.fltnum);
+  return `https://dispatch.simbrief.com/options/custom?${p.toString()}`;
+}
