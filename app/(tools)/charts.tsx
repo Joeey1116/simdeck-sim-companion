@@ -14,6 +14,8 @@ import {
   BackHeader,
 } from '../../src/components/ui';
 import { useApp } from '../../src/context/AppContext';
+import { Ionicons } from '@expo/vector-icons';
+import { searchAirports } from '../../src/data/airports';
 import { chartPdfUrl, fetchCharts, groupCharts } from '../../src/lib/charts';
 import { getJSON, Keys, setJSON } from '../../src/lib/storage';
 import type { AirportCharts } from '../../src/lib/types';
@@ -38,6 +40,7 @@ export default function ChartsScreen() {
   const [charts, setCharts] = useState<AirportCharts | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [favorites, setFavorites] = useState<string[]>([]);
   const seeded = useRef(false);
 
   useEffect(() => {
@@ -49,6 +52,7 @@ export default function ChartsScreen() {
       } else if (!seeded.current) {
         setQuery(briefing?.origin ?? settings.homeAirport);
       }
+      setFavorites(await getJSON<string[]>(Keys.favoriteAirports, []));
       seeded.current = true;
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -56,7 +60,7 @@ export default function ChartsScreen() {
 
   const chips = Array.from(
     new Set(
-      [briefing?.origin, briefing?.destination, settings.homeAirport].filter(
+      [briefing?.origin, briefing?.destination, settings.homeAirport, ...favorites].filter(
         (x): x is string => !!x,
       ),
     ),
@@ -82,6 +86,15 @@ export default function ChartsScreen() {
     }
   };
 
+  const suggestions = query.trim().length >= 2 ? searchAirports(query, 6) : [];
+  const toggleFavorite = (icao: string) => {
+    const next = favorites.includes(icao)
+      ? favorites.filter((f) => f !== icao)
+      : [...favorites, icao];
+    setFavorites(next);
+    void setJSON(Keys.favoriteAirports, next);
+  };
+
   return (
     <Screen bottomPad={40}>
       <BackHeader />
@@ -89,12 +102,27 @@ export default function ChartsScreen() {
 
       <Card>
         <Field
-          label="Airport (US ICAO)"
+          label="Airport — search city, name or code"
           value={query}
           onChangeText={setQuery}
           placeholder="KJFK"
           autoCapitalize="characters"
         />
+        {suggestions.length > 0 ? (
+          <View style={styles.suggestBox}>
+            {suggestions.map((a) => (
+              <Pressable
+                key={a.icao}
+                style={({ pressed }) => [styles.suggestRow, pressed && styles.chartRowPressed]}
+                onPress={() => void onFetch(a.icao)}>
+                <Text style={styles.suggestCode}>{a.icao}</Text>
+                <Text style={styles.suggestName} numberOfLines={1}>
+                  {a.name} · {a.city}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
         {chips.length > 0 ? (
           <View style={styles.chipRow}>
             {chips.map((c) => (
@@ -115,9 +143,21 @@ export default function ChartsScreen() {
       {charts ? (
         <>
           <Card>
-            <Text style={styles.airportName}>
-              {charts.airport.icao} — {charts.airport.name}
-            </Text>
+            <View style={styles.airportHead}>
+              <Text style={styles.airportName}>
+                {charts.airport.icao} — {charts.airport.name}
+              </Text>
+              <Pressable
+                onPress={() => toggleFavorite(charts.airport.icao)}
+                accessibilityLabel="Toggle favorite airport"
+                style={styles.starBtn}>
+                <Ionicons
+                  name={favorites.includes(charts.airport.icao) ? 'star' : 'star-outline'}
+                  size={24}
+                  color={colors.amber}
+                />
+              </Pressable>
+            </View>
             <Text style={styles.cycleNote}>
               FAA d-TPP cycle {charts.cycle} · {charts.charts.length} charts · Tap a chart to open
               the official FAA PDF.
@@ -181,4 +221,10 @@ const styles = StyleSheet.create({
   chartRowPressed: { opacity: 0.65 },
   chartName: { color: colors.text, fontSize: fontSize.small, fontWeight: '600', flexShrink: 1 },
   chartOpen: { color: colors.amber, fontSize: fontSize.small, fontWeight: '700' },
+  suggestBox: { backgroundColor: colors.inset, borderColor: colors.cardBorder, borderWidth: 1, borderRadius: radius.md, marginBottom: spacing.md, overflow: 'hidden' },
+  suggestRow: { flexDirection: 'row', gap: spacing.md, padding: spacing.md, alignItems: 'center' },
+  suggestCode: { color: colors.cyan, fontWeight: '800', fontSize: fontSize.small, minWidth: 52 },
+  suggestName: { color: colors.text, fontSize: fontSize.small, flexShrink: 1 },
+  airportHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+  starBtn: { padding: spacing.xs },
 });

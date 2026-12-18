@@ -36,4 +36,6 @@ export const Keys = {
   flightLog: 'cc.flightlog.v1',
   flightLogTombstones: 'cc.flightlog.tombstones.v1',
   simSession: 'cc.simsession.v1',
+  plannerPlans: 'cc.planner.plans.v1',
+  favoriteAirports: 'cc.favorites.airports.v1',
 } as const;

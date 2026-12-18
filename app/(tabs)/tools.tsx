@@ -20,6 +20,7 @@ const TOOLS: {
   { title: 'Weather', sub: 'Live METAR & TAF from NOAA', href: '/weather', icon: 'cloud-outline' },
   { title: 'Route Finder', sub: 'Real flights airborne now — re-fly one in the sim', href: '/routefinder', icon: 'airplane-outline' },
   { title: 'Charts', sub: 'Free FAA charts — official PDFs', href: '/charts', icon: 'map-outline' },
+  { title: 'Flight Planner', sub: 'Distance, time & fuel — saved plans, favorites', href: '/planner', icon: 'compass-outline' },
   { title: 'Checklists', sub: 'Normal checklists for 16 aircraft', href: '/checklists', icon: 'list-outline' },
   { title: 'Performance', sub: 'Takeoff & landing V-speeds', href: '/performance', icon: 'speedometer-outline' },
   { title: 'Scratchpad', sub: 'Draw, copy a clearance, run a timer', href: '/scratchpad', icon: 'create-outline' },
